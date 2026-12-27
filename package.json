@@ -1,0 +1,8 @@
+{
+  "name": "jason-shop-own",
+  "version": "1.0.0",
+  "description": "Jason精选小店·舜泰零食分装 — 独立网站（顾客端+店主后台+订单系统）",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
