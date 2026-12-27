@@ -105,6 +105,46 @@
   .detail-actions .btn{flex:1;padding:13px;font-size:15px}
   .btn.buy{background:#ea580c}
   .qty-row{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:14px}
+
+  /* 首页改版 */
+  .hero{background:linear-gradient(135deg,#0f766e 0%,#115e59 55%,#ea580c 130%);color:#fff;border-radius:20px;padding:26px 22px;margin-bottom:12px;position:relative;overflow:hidden}
+  .hero:after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.12)}
+  .hero .kicker{font-size:12px;letter-spacing:2px;opacity:.9;margin-bottom:6px}
+  .hero h2{font-size:28px;line-height:1.25;margin-bottom:8px;position:relative;z-index:1}
+  .hero h2 em{font-style:normal;color:#fde68a}
+  .hero p{font-size:13.5px;line-height:1.7;opacity:.96;position:relative;z-index:1;max-width:640px}
+  .hero-cta{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;position:relative;z-index:1}
+  .hero-cta button{border:0;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer}
+  .hero-cta .primary{background:#f59e0b;color:#451a03}
+  .hero-cta .ghost2{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.5)}
+  .trust{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .trust div{background:#fff;border-radius:12px;padding:12px 8px;text-align:center;font-size:12.5px;font-weight:600;color:#065f46}
+  .trust small{display:block;color:#6b7280;font-weight:400;margin-top:3px;font-size:11.5px}
+  .quick-cats{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none}
+  .quick-cats::-webkit-scrollbar{display:none}
+  .quick-cat{flex:0 0 auto;width:76px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px 4px;text-align:center;cursor:pointer;font-size:12.5px}
+  .quick-cat .ico{font-size:24px;display:block;margin-bottom:5px}
+  .quick-cat.active{border-color:#0f766e;background:#ecfdf5;color:#065f46;font-weight:700}
+  .section-head{display:flex;align-items:baseline;justify-content:space-between;margin:18px 0 10px}
+  .section-head h2{font-size:18px}
+  .section-head span{font-size:12px;color:#6b7280}
+  .hot-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:none}
+  .hot-scroll::-webkit-scrollbar{display:none}
+  .hot-card{flex:0 0 168px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.07);cursor:pointer}
+  .hot-card img{width:100%;height:110px;object-fit:cover;display:block;background:#e5e7eb}
+  .hot-card .hb{padding:10px 12px}
+  .hot-card b{font-size:13.5px;display:block;line-height:1.4;min-height:38px}
+  .hot-card .hp{color:#b91c1c;font-weight:800;font-size:16px}
+  .hot-card small{color:#6b7280}
+  .promo{background:linear-gradient(120deg,#fff7ed,#ffedd5);border:1.5px dashed #ea580c;border-radius:18px;padding:18px;display:flex;gap:16px;align-items:center;margin-bottom:6px;cursor:pointer}
+  .promo img{width:96px;height:96px;object-fit:cover;border-radius:14px;background:#fff}
+  .promo h3{font-size:17px;color:#9a3412;margin-bottom:5px}
+  .promo p{font-size:12.5px;color:#7c2d12;line-height:1.65}
+  .promo .pp{color:#b91c1c;font-size:22px;font-weight:800;margin-top:6px}
+  .sticky-tools{position:sticky;top:64px;z-index:15;background:#f4f6f5;padding:8px 0 2px}
+  .card{transition:transform .15s,box-shadow .15s}
+  .card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.10)}
+  @media(max-width:640px){.trust{grid-template-columns:repeat(2,1fr)}.hero h2{font-size:23px}.sticky-tools{top:58px}.promo img{width:76px;height:76px}}
   @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.card img{height:120px}}
 </style>
 </head>
@@ -117,19 +157,37 @@
 </div></header>
 
 <main id="storefront">
-  <div class="banner">
-    <h2>山姆零食大包装，小包也能买</h2>
-    <p>牛肉饼干、海盐苏打、脱骨鸭掌……只卖独立密封小包，按包选、凑单送。下单后极速采购分装，当天傍晚送到舜泰广场周边楼下。</p>
+  <div class="hero">
+    <div class="kicker">舜泰广场周边 · 当天送达</div>
+    <h2>山姆零食分装，<em>小包也能买</em></h2>
+    <p>牛肉饼干、海盐苏打、脱骨鸭掌……只卖独立密封小包，按包选不浪费；好吃想囤货，整箱原装未拆也能下单。下单后极速采购分装，当天送到楼下。</p>
     <div class="chips" id="bannerChips"></div>
+    <div class="hero-cta">
+      <button class="primary" onclick="document.getElementById('hotSection').scrollIntoView({behavior:'smooth'})">看爆款推荐</button>
+      <button class="ghost2" onclick="document.getElementById('allSection').scrollIntoView({behavior:'smooth'})">全部商品</button>
+    </div>
   </div>
+  <div class="trust">
+    <div>独立密封<small>只拆外包装</small></div>
+    <div>整箱原装<small>原包装未拆可选</small></div>
+    <div>当天送达<small>下单后极速采购</small></div>
+    <div>扫码付款<small>备注订单号即可</small></div>
+  </div>
+  <div id="promoSlot"></div>
+  <div class="section-head" id="hotSection"><h2>爆款推荐</h2><span>左右滑动看看</span></div>
+  <div class="hot-scroll" id="hotScroll"></div>
   <div class="notice" id="notice"></div>
   <div class="steps">
     <div class="step"><b>1. 选小包下单</b><span id="step1"></span></div>
     <div class="step"><b>2. 扫码付款</b><span>下单后扫经营码付款，备注订单号</span></div>
     <div class="step"><b>3. 当天送到楼下</b><span id="step3"></span></div>
   </div>
-  <input class="search" id="search" placeholder="搜零食、日用品，比如：鸭掌、棉柔巾">
-  <div class="cats" id="cats"></div>
+  <div class="sticky-tools">
+    <input class="search" id="search" placeholder="搜零食、日用品，比如：鸭掌、棉柔巾">
+    <div class="quick-cats" id="quickCats"></div>
+    <div class="cats" id="cats" style="display:none"></div>
+  </div>
+  <div class="section-head" id="allSection"><h2>全部商品</h2><span id="allCount"></span></div>
   <div class="grid" id="grid"></div>
   <p style="text-align:center;color:#6b7280;font-size:12.5px;margin-top:22px">扫码进店 · 舜泰广场周边当天送达</p>
 </main>
@@ -170,8 +228,23 @@ async function loadShop() {
   $('#step3').textContent = `极速采购分装，满¥${s.freeDeliveryOver}免配送费`;
   const cats = ['全部', ...new Set(shop.products.map((p) => p.category))];
   $('#cats').innerHTML = cats.map((c) => `<button class="cat ${c === activeCat ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
-  document.querySelectorAll('.cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); });
-  renderProducts(); refreshReorderBtn();
+  const icons = { '全部':'🛒','饼干糕点':'🍪','卤味肉类':'🍗','坚果果干':'🥜','糖果':'🍬','尝鲜套餐':'🎁','日用纸品':'🧻','洗护清洁':'🧴','厨房日用':'🍳','家居日用':'🏠','自有品牌':'⭐' };
+  $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${c}"><span class="ico">${icons[c] || '🛍️'}</span>${c}</button>`).join('');
+  document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
+  renderHome(); renderProducts(); refreshReorderBtn();
+}
+function renderHome() {
+  const hot = shop.products.filter((p) => /TOP|热销|热榜/.test(p.tag || ''));
+  const list = (hot.length >= 4 ? hot : [...hot, ...shop.products.filter((p) => !hot.includes(p))]).slice(0, 10);
+  $('#hotScroll').innerHTML = list.map((p) => `<div class="hot-card" onclick="openDetail('${p.id}')">
+    <img src="${p.imageUrl}" alt="${p.name}"><div class="hb">${p.tag ? `<span class="badge hot">${p.tag}</span>` : ''}
+    <b>${p.name}</b><span class="hp">${money(p.specs[0].price)}</span> <small>/ ${p.specs[0].label} 起</small></div></div>`).join('');
+  const promo = shop.products.find((p) => /尝鲜/.test(p.name)) || shop.products.find((p) => /组合|全家福/.test(p.name));
+  $('#promoSlot').innerHTML = promo ? `<div class="promo" onclick="openDetail('${promo.id}')">
+    <img src="${promo.imageUrl}" alt="${promo.name}"><div>
+    <h3>新人先尝鲜 · ${promo.name}</h3><p>${promo.desc} 第一次买不知道选啥，先来一份尝鲜，好吃再回购整箱。</p>
+    <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${promo.specs[0].label} · 点开看看</small></div>
+    </div></div>` : '';
 }
 function packCount(label) { const m = String(label).match(/(\d+)\s*(小包|粒|根|支|包|卷|袋|块|瓶)/); return m ? Number(m[1]) : 1; }
 function refPrice(p, si) {
@@ -193,6 +266,7 @@ function renderProducts() {
   const list = shop.products.filter((p) =>
     (activeCat === '全部' || p.category === activeCat) &&
     (!keyword || p.name.includes(keyword) || p.desc.includes(keyword)));
+  const ac = $('#allCount'); if (ac) ac.textContent = (activeCat === '全部' ? '共' : activeCat + ' · ') + list.length + ' 件';
   $('#grid').innerHTML = list.map((p) => {
     const si = selectedSpec[p.id] || 0;
     const ref = refPrice(p, si);
