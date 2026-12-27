@@ -145,6 +145,20 @@
   .card{transition:transform .15s,box-shadow .15s}
   .card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.10)}
   @media(max-width:640px){.trust{grid-template-columns:repeat(2,1fr)}.hero h2{font-size:23px}.sticky-tools{top:58px}.promo img{width:76px;height:76px}}
+  .hot-kw{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:-4px 0 10px;font-size:12px;color:#6b7280}
+  .hot-kw button{border:1px solid #fed7aa;background:#fff7ed;color:#9a3412;border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .seg{display:flex;background:#fff;border:1px solid #d1d5db;border-radius:999px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:7px 14px;font-size:12.5px;cursor:pointer;color:#4b5563}
+  .seg button.active{background:#ea580c;color:#fff;font-weight:700}
+  .toolbar select{width:auto;padding:7px 10px;border-radius:999px;font-size:12.5px}
+  .title-sub{font-size:11.5px;color:#ea580c;font-weight:600;margin:-2px 0 4px}
+  .spec{padding:7px 11px;font-size:13px;border-radius:9px}
+  .spec b{color:#b91c1c}
+  .spec.whole b{color:#92400e}
+  .spec.active{border-width:2px}
+  .anchor{font-size:11.5px;color:#6b7280;margin-top:3px}
+  .anchor b{color:#92400e}
   @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.card img{height:120px}}
 </style>
 </head>
@@ -184,7 +198,16 @@
   </div>
   <div class="sticky-tools">
     <input class="search" id="search" placeholder="搜零食、日用品，比如：鸭掌、棉柔巾">
+    <div class="hot-kw"><span>🔥 热搜</span><span id="hotKw"></span></div>
     <div class="quick-cats" id="quickCats"></div>
+    <div class="toolbar">
+      <div class="seg" id="packSeg">
+        <button data-pack="all" class="active">全部</button><button data-pack="split">只看分装</button><button data-pack="whole">只看整箱原装</button>
+      </div>
+      <select id="sortSel" aria-label="排序">
+        <option value="rec">综合推荐</option><option value="asc">价格低到高</option><option value="desc">价格高到低</option>
+      </select>
+    </div>
     <div class="cats" id="cats" style="display:none"></div>
   </div>
   <div class="section-head" id="allSection"><h2>全部商品</h2><span id="allCount"></span></div>
@@ -204,7 +227,7 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const money = (n) => '¥' + Number(n).toFixed(2).replace(/\.00$/, '');
-let shop = null, cart = [], activeCat = '全部', keyword = '', selectedSpec = {};
+let shop = null, cart = [], activeCat = '全部', keyword = '', selectedSpec = {}, sortMode = 'rec', packFilter = 'all';
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2200); }
 async function api(path, opts = {}) {
@@ -213,6 +236,15 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(data.error || '请求失败');
   return data;
 }
+
+// ---------- 山姆式分类（前端展示映射，后台原始分类不变、兼容旧数据） ----------
+const CAT_ORDER = ['饼干糕点','卤味肉类','坚果果干','糖果','尝鲜套餐','洗护用品','卫生纸品','厨房日用'];
+const CAT_MAP = { '日用纸品':'卫生纸品', '洗护清洁':'洗护用品', '家居日用':'厨房日用' };
+const NAME_CAT = { '保鲜膜':'厨房日用','洗洁精':'厨房日用','垃圾袋':'厨房日用','厨房纸':'厨房日用','一次性多用途抹布':'厨房日用','洗衣液':'洗护用品','多芬香块':'洗护用品' };
+function displayCat(p) { return NAME_CAT[p.name] || CAT_MAP[p.category] || p.category; }
+const isWhole = (label) => /原装|未拆/.test(label);
+const hasWhole = (p) => p.specs.some((x) => isWhole(x.label));
+const hasSplit = (p) => p.specs.some((x) => !isWhole(x.label));
 
 // ---------- 顾客端 ----------
 async function loadShop() {
@@ -226,11 +258,13 @@ async function loadShop() {
   $('#notice').textContent = s.notice;
   $('#step1').textContent = `按包选规格，配送¥${s.minOrder}起送`;
   $('#step3').textContent = `极速采购分装，满¥${s.freeDeliveryOver}免配送费`;
-  const cats = ['全部', ...new Set(shop.products.map((p) => p.category))];
+  const present = new Set(shop.products.map(displayCat));
+  const cats = ['全部', ...CAT_ORDER.filter((c) => present.has(c)), ...[...present].filter((c) => !CAT_ORDER.includes(c))];
   $('#cats').innerHTML = cats.map((c) => `<button class="cat ${c === activeCat ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
-  const icons = { '全部':'🛒','饼干糕点':'🍪','卤味肉类':'🍗','坚果果干':'🥜','糖果':'🍬','尝鲜套餐':'🎁','日用纸品':'🧻','洗护清洁':'🧴','厨房日用':'🍳','家居日用':'🏠','自有品牌':'⭐' };
+  const icons = { '全部':'🛒','饼干糕点':'🍪','卤味肉类':'🍗','坚果果干':'🥜','糖果':'🍬','尝鲜套餐':'🎁','洗护用品':'🧴','卫生纸品':'🧻','厨房日用':'🍳','日用纸品':'🧻','洗护清洁':'🧴','家居日用':'🏠','自有品牌':'⭐' };
   $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${c}"><span class="ico">${icons[c] || '🛍️'}</span>${c}</button>`).join('');
   document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
+  $('#hotKw').innerHTML = ['鸭掌','牛肉饼干','棉柔巾','洗衣液','芝士夹心','海盐苏打','整箱原装'].map((k) => `<button onclick="hotSearch('${k}')">${k}</button>`).join(' ');
   renderHome(); renderProducts(); refreshReorderBtn();
 }
 function renderHome() {
@@ -260,25 +294,41 @@ function badges(p) {
   if (/独立/.test(p.desc) || p.specs.some((x) => x.label.includes('小包'))) list.push('<span class="badge green">独立小包</span>');
   if (p.specs.some((x) => /原装/.test(x.label))) list.push('<span class="badge combo">整箱原装可选</span>');
   list.push('<span class="badge green">当天送</span>');
-  return `<div class="badges">${list.slice(0, 3).join('')}</div>`;
+  return `<div class="badges">${list.slice(0, 4).join('')}</div>`;
+}
+window.hotSearch = (k) => { keyword = k; $('#search').value = k; activeCat = '全部'; document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.classList.toggle('active', b.dataset.cat === '全部')); renderProducts(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); };
+function displaySi(p) {
+  let si = selectedSpec[p.id] || 0;
+  if (packFilter === 'whole' && !isWhole(p.specs[si].label)) { const w = p.specs.findIndex((x) => isWhole(x.label)); if (w >= 0) si = w; }
+  if (packFilter === 'split' && isWhole(p.specs[si].label)) { const w = p.specs.findIndex((x) => !isWhole(x.label)); if (w >= 0) si = w; }
+  return si;
 }
 function renderProducts() {
-  const list = shop.products.filter((p) =>
-    (activeCat === '全部' || p.category === activeCat) &&
-    (!keyword || p.name.includes(keyword) || p.desc.includes(keyword)));
+  let list = shop.products.filter((p) =>
+    (activeCat === '全部' || displayCat(p) === activeCat) &&
+    (packFilter === 'all' || (packFilter === 'whole' ? hasWhole(p) : hasSplit(p))) &&
+    (!keyword || p.name.includes(keyword) || p.desc.includes(keyword) || displayCat(p).includes(keyword) || (p.tag || '').includes(keyword) || p.specs.some((x) => x.label.includes(keyword))));
+  if (sortMode !== 'rec') list = [...list].sort((a, b) => sortMode === 'asc'
+    ? a.specs[displaySi(a)].price - b.specs[displaySi(b)].price
+    : b.specs[displaySi(b)].price - a.specs[displaySi(a)].price);
   const ac = $('#allCount'); if (ac) ac.textContent = (activeCat === '全部' ? '共' : activeCat + ' · ') + list.length + ' 件';
   $('#grid').innerHTML = list.map((p) => {
-    const si = selectedSpec[p.id] || 0;
+    const si = displaySi(p);
     const ref = refPrice(p, si);
+    const wholeSpec = p.specs.find((x) => isWhole(x.label));
+    const n = packCount(p.specs[si].label);
     return `<div class="card">
       <img src="${p.imageUrl}" alt="${p.name}" onclick="openDetail('${p.id}')">
       <div class="body">
         ${badges(p)}
-        <h3 onclick="openDetail('${p.id}')">${p.name}</h3><div class="desc">${p.desc}</div>
+        <h3 onclick="openDetail('${p.id}')">${p.name}</h3>
+        <div class="title-sub">${displayCat(p)} · ${hasSplit(p) ? '独立小包分装' : ''}${hasSplit(p) && hasWhole(p) ? ' / ' : ''}${hasWhole(p) ? '整箱原装未拆' : ''} · 当天送</div>
+        <div class="desc">${p.desc}</div>
         <div class="specs">${p.specs.map((s, i) =>
-          `<button class="spec ${/原装/.test(s.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} ${money(s.price)}</button>`).join('')}
+          `<button class="spec ${/原装/.test(s.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} <b>${money(s.price)}</b></button>`).join('')}
         </div>
-        <div class="foot"><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
+        <div class="foot"><span><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
+        <div class="anchor">${n > 1 && !isWhole(p.specs[si].label) ? `约${money(p.specs[si].price / n)}/小包` : ''}${wholeSpec && !isWhole(p.specs[si].label) ? `${n > 1 ? ' · ' : ''}整箱原装 <b>${money(wholeSpec.price)}</b>` : ''}${isWhole(p.specs[si].label) ? '原包装未拆 · 整包采购' : ''}</div></span>
         <button class="btn small" onclick="addCart('${p.id}')">加入购物车</button></div>
       </div></div>`;
   }).join('') || '<p style="color:#6b7280">没有找到商品，换个关键词试试。</p>';
@@ -300,7 +350,7 @@ window.openDetail = (id) => {
     <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${s.area}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
     <label>选择规格</label>
     <div class="specs">${p.specs.map((sp, i) =>
-      `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} ${money(sp.price)}</button>`).join('')}</div>
+      `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} <b>${money(sp.price)}</b></button>`).join('')}</div>
     <div class="qty-row"><span>数量</span><div class="qty"><button onclick="chgDetailQty('${p.id}',-1)">−</button><b id="detailQty">${detailQty}</b><button onclick="chgDetailQty('${p.id}',1)">+</button></div>
     <span style="color:#6b7280;font-size:12.5px">小计 <b id="detailSubtotal" style="color:#b91c1c">${money(p.specs[si].price * detailQty)}</b></span></div>
     <div class="detail-actions">
@@ -338,8 +388,8 @@ window.addCart = (id) => {
 };
 
 function recommendHtml(p) {
-  const same = shop.products.filter((x) => x.id !== p.id && x.category === p.category);
-  const hot = shop.products.filter((x) => x.id !== p.id && x.category !== p.category && /TOP|热销|热榜/.test(x.tag || ''));
+  const same = shop.products.filter((x) => x.id !== p.id && displayCat(x) === displayCat(p));
+  const hot = shop.products.filter((x) => x.id !== p.id && displayCat(x) !== displayCat(p) && /TOP|热销|热榜/.test(x.tag || ''));
   const list = [...same, ...hot].slice(0, 4);
   if (!list.length) return '';
   return `<div class="addon-title" style="margin-top:20px">买了这个的人还买了</div><div class="rec-grid">${list.map((x) =>
@@ -401,6 +451,8 @@ function updateCartBar() {
     : sub < s.freeDeliveryOver ? `再加${money(s.freeDeliveryOver - sub)}免配送费（满¥${s.freeDeliveryOver}免）` : '已免配送费';
 }
 $('#search').oninput = (e) => { keyword = e.target.value.trim(); renderProducts(); };
+document.querySelectorAll('#packSeg button').forEach((b) => b.onclick = () => { packFilter = b.dataset.pack; document.querySelectorAll('#packSeg button').forEach((x) => x.classList.toggle('active', x === b)); renderProducts(); });
+$('#sortSel').onchange = (e) => { sortMode = e.target.value; renderProducts(); };
 $('#cartBtn').onclick = () => openCheckout();
 $('#checkoutBtn').onclick = () => openCheckout();
 
@@ -544,7 +596,7 @@ function renderAdminProducts() {
   $('#adminBody').innerHTML = `
     <div class="form-card"><h3>${editing ? '编辑商品' : '新增商品'}</h3>
       <label>商品名</label><input id="pName" value="${editing ? editing.name : ''}">
-      <label>分类</label><input id="pCat" value="${editing ? editing.category : '饼干糕点'}" placeholder="饼干糕点/卤味肉类/坚果果干/糖果/尝鲜套餐/日用纸品/洗护清洁">
+      <label>分类</label><input id="pCat" value="${editing ? editing.category : '饼干糕点'}" placeholder="饼干糕点/卤味肉类/坚果果干/糖果/尝鲜套餐/洗护用品/卫生纸品/厨房日用">
       <label>卖点标签</label><input id="pTag" value="${editing ? editing.tag : ''}">
       <label>描述</label><input id="pDesc" value="${editing ? editing.desc : ''}">
       <label>规格（每行一个，格式：规格名 价格，如 10小包 13.9）</label>
