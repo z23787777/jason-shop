@@ -76,6 +76,20 @@
   .form-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
   .thumb{width:56px;height:42px;object-fit:cover;border-radius:8px}
   .owner-link{color:#fff;opacity:.75;font-size:12px;text-decoration:none}
+  .badges{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+  .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e}
+  .badge.hot{background:#fee2e2;color:#991b1b;font-weight:700}
+  .badge.green{background:#d1fae5;color:#065f46}
+  .badge.combo{background:#ffedd5;color:#9a3412;font-weight:700}
+  .ref-price{color:#9ca3af;font-size:12px;text-decoration:line-through;margin-left:6px;font-weight:400}
+  .card img,.card h3{cursor:pointer}
+  .detail-img{width:100%;height:260px;object-fit:cover;border-radius:14px;background:#e5e7eb}
+  .detail-price{color:#b91c1c;font-size:26px;font-weight:800;margin:10px 0 2px}
+  .selling{background:#f0fdf9;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.9;margin:12px 0;color:#065f46}
+  .detail-actions{display:flex;gap:10px;margin-top:16px}
+  .detail-actions .btn{flex:1;padding:13px;font-size:15px}
+  .btn.buy{background:#ea580c}
+  .qty-row{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:14px}
   @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.card img{height:120px}}
 </style>
 </head>
@@ -144,25 +158,85 @@ async function loadShop() {
   document.querySelectorAll('.cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); });
   renderProducts();
 }
+function packCount(label) { const m = String(label).match(/(\d+)\s*(小包|粒|根|支|包|卷|袋|块|瓶)/); return m ? Number(m[1]) : 1; }
+function refPrice(p, si) {
+  const n = packCount(p.specs[si].label);
+  if (n <= 1 || si === 0) return null;
+  const ref = Math.round(p.specs[0].price * n * 10) / 10;
+  return ref > p.specs[si].price ? ref : null;
+}
+function badges(p) {
+  const list = [];
+  if (p.tag) list.push(`<span class="badge ${/TOP|热榜|热销/.test(p.tag) ? 'hot' : /组合|全家福|推荐/.test(p.tag) ? 'combo' : ''}">${p.tag}</span>`);
+  if (/独立/.test(p.desc) || p.specs.some((x) => x.label.includes('小包'))) list.push('<span class="badge green">独立小包</span>');
+  list.push('<span class="badge green">当天送</span>');
+  return `<div class="badges">${list.slice(0, 3).join('')}</div>`;
+}
 function renderProducts() {
   const list = shop.products.filter((p) =>
     (activeCat === '全部' || p.category === activeCat) &&
     (!keyword || p.name.includes(keyword) || p.desc.includes(keyword)));
   $('#grid').innerHTML = list.map((p) => {
     const si = selectedSpec[p.id] || 0;
+    const ref = refPrice(p, si);
     return `<div class="card">
-      <img src="${p.imageUrl}" alt="${p.name}">
+      <img src="${p.imageUrl}" alt="${p.name}" onclick="openDetail('${p.id}')">
       <div class="body">
-        ${p.tag ? `<span class="tag">${p.tag}</span>` : ''}
-        <h3>${p.name}</h3><div class="desc">${p.desc}</div>
+        ${badges(p)}
+        <h3 onclick="openDetail('${p.id}')">${p.name}</h3><div class="desc">${p.desc}</div>
         <div class="specs">${p.specs.map((s, i) =>
           `<button class="spec ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} ${money(s.price)}</button>`).join('')}
         </div>
-        <div class="foot"><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small></span>
+        <div class="foot"><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
         <button class="btn small" onclick="addCart('${p.id}')">加入购物车</button></div>
       </div></div>`;
   }).join('') || '<p style="color:#6b7280">没有找到商品，换个关键词试试。</p>';
 }
+let detailQty = 1, savedCart = null;
+window.openDetail = (id) => {
+  const p = shop.products.find((x) => x.id === id);
+  if (!p) return;
+  detailQty = 1;
+  const si = selectedSpec[id] || 0;
+  const ref = refPrice(p, si);
+  const s = shop.settings;
+  $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button>
+    <img class="detail-img" src="${p.imageUrl}" alt="${p.name}">
+    <div class="detail-price">${money(p.specs[si].price)}${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}<small style="font-size:12px;color:#6b7280;font-weight:400"> / ${p.specs[si].label}</small></div>
+    ${badges(p)}
+    <h2 style="margin:4px 0 6px">${p.name}</h2>
+    <p style="font-size:13.5px;color:#4b5563;line-height:1.7">${p.desc}</p>
+    <div class="selling">✓ 只卖独立密封小包，只拆外包装<br>✓ 下单后极速采购分装，当天送达<br>✓ ${s.area}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
+    <label>选择规格</label>
+    <div class="specs">${p.specs.map((sp, i) =>
+      `<button class="spec ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} ${money(sp.price)}</button>`).join('')}</div>
+    <div class="qty-row"><span>数量</span><div class="qty"><button onclick="chgDetailQty('${p.id}',-1)">−</button><b id="detailQty">${detailQty}</b><button onclick="chgDetailQty('${p.id}',1)">+</button></div>
+    <span style="color:#6b7280;font-size:12.5px">小计 <b id="detailSubtotal" style="color:#b91c1c">${money(p.specs[si].price * detailQty)}</b></span></div>
+    <div class="detail-actions">
+      <button class="btn ghost" onclick="addCartQty('${p.id}')">加入购物车</button>
+      <button class="btn buy" onclick="buyNow('${p.id}')">立即购买</button>
+    </div>`;
+  $('#drawer').classList.add('open');
+};
+window.openDetailKeepQty = (id) => { const q = detailQty; openDetail(id); detailQty = q; const p = shop.products.find((x) => x.id === id); const si = selectedSpec[id] || 0; $('#detailQty').textContent = q; $('#detailSubtotal').textContent = money(p.specs[si].price * q); };
+window.chgDetailQty = (id, d) => {
+  detailQty = Math.max(1, detailQty + d);
+  const p = shop.products.find((x) => x.id === id); const si = selectedSpec[id] || 0;
+  $('#detailQty').textContent = detailQty;
+  $('#detailSubtotal').textContent = money(p.specs[si].price * detailQty);
+};
+window.addCartQty = (id) => {
+  const si = selectedSpec[id] || 0;
+  const found = cart.find((c) => c.productId === id && c.specIndex === si);
+  if (found) found.qty += detailQty; else cart.push({ productId: id, specIndex: si, qty: detailQty });
+  updateCartBar(); toast('已加入购物车'); closeDrawer();
+};
+window.buyNow = (id) => {
+  const si = selectedSpec[id] || 0;
+  savedCart = cart;
+  cart = [{ productId: id, specIndex: si, qty: detailQty }];
+  updateCartBar(); openCheckout();
+};
 window.pickSpec = (id, i) => { selectedSpec[id] = i; renderProducts(); };
 window.addCart = (id) => {
   const si = selectedSpec[id] || 0;
@@ -211,12 +285,12 @@ function openCheckout() {
     <label>备注（可选）</label><input id="fNote" placeholder="比如：傍晚6点后送">
     <div id="totals"></div>
     <button class="btn" style="width:100%;margin-top:16px;padding:13px" id="submitOrder" onclick="submitOrder()">提交订单</button>
-    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后店主会微信与您确认价格和配送时段，确认后再付款，无需在线支付。</p>`;
+    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后请扫码付款并备注订单号，店主核对到账后开始采购。确认下单后订单不可取消，请确认好再提交。</p>`;
   $('#drawer').classList.add('open');
   refreshFee();
 }
 window.chgQty = (idx, d) => { cart[idx].qty += d; if (cart[idx].qty <= 0) cart.splice(idx, 1); updateCartBar(); cart.length ? openCheckout() : closeDrawer(); };
-window.closeDrawer = () => $('#drawer').classList.remove('open');
+window.closeDrawer = () => { $('#drawer').classList.remove('open'); if (savedCart) { cart = savedCart; savedCart = null; updateCartBar(); } };
 $('#drawer').onclick = (e) => { if (e.target.id === 'drawer') closeDrawer(); };
 window.refreshFee = () => {
   const s = shop.settings, sub = cartSubtotal();
@@ -240,7 +314,7 @@ window.submitOrder = async () => {
       address: pickup ? '' : $('#fAddr').value.trim(),
       fulfillment: pickup ? 'pickup' : 'delivery', note: $('#fNote').value.trim(), items: cart,
     })});
-    cart = []; updateCartBar();
+    cart = []; savedCart = null; updateCartBar();
     $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
       <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
       请扫码付款，付款时备注订单号 #${order.orderNo}。店主核对到账后开始采购，订单不可取消。</div>
