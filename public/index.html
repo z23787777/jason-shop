@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jason精选小店·舜泰零食分装</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6f5;color:#1f2937}
+  header{background:#0f766e;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:20}
+  header .row{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{font-size:19px}
+  header .sub{font-size:12px;opacity:.9}
+  header .spacer{flex:1}
+  .btn{background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer}
+  .btn:disabled{background:#9ca3af;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:#0f766e;border:1px solid #0f766e}
+  .btn.small{padding:5px 10px;font-size:12px;border-radius:8px}
+  .btn.danger{background:#b91c1c}
+  .cart-btn{background:#fff;color:#0f766e;border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer}
+  main{max-width:1100px;margin:0 auto;padding:14px 16px 110px}
+  .banner{background:linear-gradient(120deg,#0f766e,#0b4f4a);color:#fff;border-radius:16px;padding:22px;margin-bottom:12px}
+  .banner h2{font-size:24px;margin-bottom:8px}
+  .banner p{font-size:13px;line-height:1.7;opacity:.95}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;font-size:12px}
+  .notice{background:#fffbeb;border:1px solid #f59e0b;color:#92400e;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+  .step{background:#fff;border-radius:12px;padding:14px;text-align:center;font-size:13px}
+  .step b{display:block;margin-bottom:4px}
+  .step span{color:#6b7280;font-size:12px}
+  .search{width:100%;padding:11px 14px;border:1px solid #d1d5db;border-radius:12px;font-size:14px;margin-bottom:12px}
+  .cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .cat{background:#fff;border:1px solid #d1d5db;border-radius:999px;padding:7px 16px;font-size:13px;cursor:pointer}
+  .cat.active{background:#0f766e;color:#fff;border-color:#0f766e}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .card img{width:100%;height:165px;object-fit:cover;display:block;background:#e5e7eb}
+  .card .body{padding:12px 14px}
+  .tag{display:inline-block;background:#fef3c7;color:#92400e;font-size:11px;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+  .card h3{font-size:15.5px;margin-bottom:4px}
+  .card .desc{font-size:12.5px;color:#6b7280;line-height:1.6;min-height:36px}
+  .specs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .spec{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+  .spec.active{border-color:#0f766e;color:#0f766e;background:#ecfdf5;font-weight:600}
+  .card .foot{display:flex;align-items:center;justify-content:space-between}
+  .price{color:#b91c1c;font-size:19px;font-weight:700}
+  .price small{font-size:11px;color:#6b7280;font-weight:400}
+  .drawer{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:none}
+  .drawer.open{display:block}
+  .panel{position:absolute;right:0;top:0;height:100%;width:min(440px,100%);background:#fff;overflow-y:auto;padding:18px}
+  .panel h2{font-size:17px;margin-bottom:14px}
+  .cart-item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:13.5px}
+  .qty{display:flex;align-items:center;gap:8px}
+  .qty button{width:26px;height:26px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer}
+  .hint{background:#ecfdf5;border-radius:10px;padding:10px 12px;font-size:13px;margin:12px 0;line-height:1.7}
+  .hint.warn{background:#fef3c7}
+  label{display:block;font-size:13px;margin:12px 0 5px;font-weight:600}
+  input,textarea,select{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px}
+  .radio-row{display:flex;gap:10px}
+  .radio-row label{flex:1;border:1px solid #d1d5db;border-radius:10px;padding:10px;text-align:center;cursor:pointer;font-weight:400}
+  .radio-row input{width:auto;margin-right:6px}
+  .total-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0}
+  .total-row.grand{font-size:17px;font-weight:700;border-top:1px solid #e5e7eb;margin-top:8px;padding-top:10px}
+  .close-x{float:right;background:none;border:0;font-size:20px;cursor:pointer;color:#6b7280}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;z-index:60;display:none}
+  .cart-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(680px,calc(100% - 24px));background:#111827;color:#fff;border-radius:16px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;z-index:30}
+  .cart-bar .info small{display:block;color:#d1d5db;font-size:11.5px}
+  /* 后台 */
+  .admin-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:13px}
+  th,td{padding:10px;text-align:left;border-bottom:1px solid #f3f4f6;vertical-align:top}
+  .status{padding:2px 9px;border-radius:999px;font-size:11.5px;background:#fef3c7;color:#92400e}
+  .status.confirmed{background:#dbeafe;color:#1e40af}.status.delivering{background:#e0e7ff;color:#3730a3}
+  .status.done{background:#d1fae5;color:#065f46}.status.cancelled{background:#fee2e2;color:#991b1b}
+  .form-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
+  .thumb{width:56px;height:42px;object-fit:cover;border-radius:8px}
+  .owner-link{color:#fff;opacity:.75;font-size:12px;text-decoration:none}
+  @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.card img{height:120px}}
+</style>
+</head>
+<body>
+<header><div class="row">
+  <div><h1 id="shopName">Jason精选小店·舜泰零食分装</h1><div class="sub" id="shopSub"></div></div>
+  <div class="spacer"></div>
+  <a class="owner-link" href="/admin" id="ownerLink">店主入口</a>
+  <button class="cart-btn" id="cartBtn">购物车（0）</button>
+</div></header>
+
+<main id="storefront">
+  <div class="banner">
+    <h2>山姆零食大包装，小包也能买</h2>
+    <p>牛肉饼干、海盐苏打、脱骨鸭掌……只卖独立密封小包，按包选、凑单送。下单后极速采购分装，当天傍晚送到舜泰广场周边楼下。</p>
+    <div class="chips" id="bannerChips"></div>
+  </div>
+  <div class="notice" id="notice"></div>
+  <div class="steps">
+    <div class="step"><b>1. 选小包下单</b><span id="step1"></span></div>
+    <div class="step"><b>2. 微信确认付款</b><span>店主确认价格与时段后再付</span></div>
+    <div class="step"><b>3. 当天送到楼下</b><span id="step3"></span></div>
+  </div>
+  <input class="search" id="search" placeholder="搜零食、日用品，比如：鸭掌、棉柔巾">
+  <div class="cats" id="cats"></div>
+  <div class="grid" id="grid"></div>
+  <p style="text-align:center;color:#6b7280;font-size:12.5px;margin-top:22px">扫码进店 · 舜泰广场周边当天送达</p>
+</main>
+
+<main id="admin" style="display:none"></main>
+
+<div class="drawer" id="drawer"><div class="panel" id="panel"></div></div>
+<div class="cart-bar" id="cartBar" style="display:none">
+  <div class="info"><b id="cartTotal">¥0</b><small id="cartHint"></small></div>
+  <button class="btn" id="checkoutBtn">去结算</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const money = (n) => '¥' + Number(n).toFixed(2).replace(/\.00$/, '');
+let shop = null, cart = [], activeCat = '全部', keyword = '', selectedSpec = {};
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2200); }
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || '请求失败');
+  return data;
+}
+
+// ---------- 顾客端 ----------
+async function loadShop() {
+  shop = await api('/api/shop');
+  const s = shop.settings;
+  $('#shopName').textContent = s.shopName;
+  document.title = s.shopName;
+  $('#shopSub').textContent = `${s.area} · ¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`;
+  $('#bannerChips').innerHTML = [`¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`, '自提不限金额', s.area, '下单后极速采购 · 当天送达']
+    .map((c) => `<span class="chip">${c}</span>`).join('');
+  $('#notice').textContent = s.notice;
+  $('#step1').textContent = `按包选规格，配送¥${s.minOrder}起送`;
+  $('#step3').textContent = `极速采购分装，满¥${s.freeDeliveryOver}免配送费`;
+  const cats = ['全部', ...new Set(shop.products.map((p) => p.category))];
+  $('#cats').innerHTML = cats.map((c) => `<button class="cat ${c === activeCat ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
+  document.querySelectorAll('.cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); });
+  renderProducts();
+}
+function renderProducts() {
+  const list = shop.products.filter((p) =>
+    (activeCat === '全部' || p.category === activeCat) &&
+    (!keyword || p.name.includes(keyword) || p.desc.includes(keyword)));
+  $('#grid').innerHTML = list.map((p) => {
+    const si = selectedSpec[p.id] || 0;
+    return `<div class="card">
+      <img src="${p.imageUrl}" alt="${p.name}">
+      <div class="body">
+        ${p.tag ? `<span class="tag">${p.tag}</span>` : ''}
+        <h3>${p.name}</h3><div class="desc">${p.desc}</div>
+        <div class="specs">${p.specs.map((s, i) =>
+          `<button class="spec ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} ${money(s.price)}</button>`).join('')}
+        </div>
+        <div class="foot"><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small></span>
+        <button class="btn small" onclick="addCart('${p.id}')">加入购物车</button></div>
+      </div></div>`;
+  }).join('') || '<p style="color:#6b7280">没有找到商品，换个关键词试试。</p>';
+}
+window.pickSpec = (id, i) => { selectedSpec[id] = i; renderProducts(); };
+window.addCart = (id) => {
+  const si = selectedSpec[id] || 0;
+  const found = cart.find((c) => c.productId === id && c.specIndex === si);
+  if (found) found.qty++; else cart.push({ productId: id, specIndex: si, qty: 1 });
+  updateCartBar(); toast('已加入购物车');
+};
+function cartSubtotal() {
+  return cart.reduce((sum, c) => {
+    const p = shop.products.find((x) => x.id === c.productId);
+    return sum + (p ? p.specs[c.specIndex].price * c.qty : 0);
+  }, 0);
+}
+function updateCartBar() {
+  const count = cart.reduce((n, c) => n + c.qty, 0);
+  const sub = cartSubtotal(), s = shop.settings;
+  $('#cartBtn').textContent = `购物车（${count}）`;
+  $('#cartBar').style.display = count && !isAdminPage ? 'flex' : 'none';
+  $('#cartTotal').textContent = money(sub);
+  $('#cartHint').textContent = sub < s.minOrder ? `配送¥${s.minOrder}起送，还差${money(s.minOrder - sub)}`
+    : sub < s.freeDeliveryOver ? `还差${money(s.freeDeliveryOver - sub)}免配送费` : '已免配送费';
+}
+$('#search').oninput = (e) => { keyword = e.target.value.trim(); renderProducts(); };
+$('#cartBtn').onclick = () => openCheckout();
+$('#checkoutBtn').onclick = () => openCheckout();
+
+function openCheckout() {
+  if (!cart.length) return toast('购物车是空的，先选点零食吧');
+  const s = shop.settings, sub = cartSubtotal();
+  const itemsHtml = cart.map((c, idx) => {
+    const p = shop.products.find((x) => x.id === c.productId);
+    return `<div class="cart-item"><div><b>${p.name}</b><br><span style="color:#6b7280">${p.specs[c.specIndex].label} · ${money(p.specs[c.specIndex].price)}</span></div>
+      <div class="qty"><button onclick="chgQty(${idx},-1)">−</button>${c.qty}<button onclick="chgQty(${idx},1)">+</button></div></div>`;
+  }).join('');
+  $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>确认订单</h2>
+    ${itemsHtml}
+    <div class="hint ${sub < s.minOrder ? 'warn' : ''}" id="feeHint"></div>
+    <label>取货方式</label>
+    <div class="radio-row">
+      <label><input type="radio" name="ful" value="delivery" checked onchange="refreshFee()">配送到家</label>
+      <label><input type="radio" name="ful" value="pickup" onchange="refreshFee()">到店自提（不限金额）</label>
+    </div>
+    <label>姓名</label><input id="fName" placeholder="怎么称呼您">
+    <label>手机号</label><input id="fPhone" placeholder="方便店主联系">
+    <div id="addrWrap"><label>配送地址（舜泰广场周边）</label><input id="fAddr" placeholder="小区/写字楼 + 楼号门牌"></div>
+    <label>备注（可选）</label><input id="fNote" placeholder="比如：傍晚6点后送">
+    <div id="totals"></div>
+    <button class="btn" style="width:100%;margin-top:16px;padding:13px" id="submitOrder" onclick="submitOrder()">提交订单</button>
+    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后店主会微信与您确认价格和配送时段，确认后再付款，无需在线支付。</p>`;
+  $('#drawer').classList.add('open');
+  refreshFee();
+}
+window.chgQty = (idx, d) => { cart[idx].qty += d; if (cart[idx].qty <= 0) cart.splice(idx, 1); updateCartBar(); cart.length ? openCheckout() : closeDrawer(); };
+window.closeDrawer = () => $('#drawer').classList.remove('open');
+$('#drawer').onclick = (e) => { if (e.target.id === 'drawer') closeDrawer(); };
+window.refreshFee = () => {
+  const s = shop.settings, sub = cartSubtotal();
+  const pickup = document.querySelector('input[name=ful]:checked').value === 'pickup';
+  $('#addrWrap').style.display = pickup ? 'none' : 'block';
+  const fee = pickup || sub >= s.freeDeliveryOver ? 0 : s.deliveryFee;
+  $('#feeHint').textContent = pickup ? '自提免费，不限金额。'
+    : sub < s.minOrder ? `配送¥${s.minOrder}起送，还差${money(s.minOrder - sub)}，可以加个尝鲜套餐凑单，或改自提。`
+    : fee ? `还差${money(s.freeDeliveryOver - sub)}免配送费。` : '已满额，免配送费。';
+  $('#feeHint').className = 'hint' + (!pickup && sub < s.minOrder ? ' warn' : '');
+  $('#totals').innerHTML = `<div class="total-row"><span>商品小计</span><span>${money(sub)}</span></div>
+    <div class="total-row"><span>配送费</span><span>${fee ? money(fee) : '免费'}</span></div>
+    <div class="total-row grand"><span>合计</span><span>${money(sub + fee)}</span></div>`;
+  $('#submitOrder').disabled = !pickup && sub < s.minOrder;
+};
+window.submitOrder = async () => {
+  try {
+    const pickup = document.querySelector('input[name=ful]:checked').value === 'pickup';
+    const { order } = await api('/api/orders', { method: 'POST', body: JSON.stringify({
+      name: $('#fName').value.trim(), phone: $('#fPhone').value.trim(),
+      address: pickup ? '' : $('#fAddr').value.trim(),
+      fulfillment: pickup ? 'pickup' : 'delivery', note: $('#fNote').value.trim(), items: cart,
+    })});
+    cart = []; updateCartBar();
+    $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
+      <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
+      店主会尽快微信与您确认，确认后再付款。也可以截图本页发给店主微信加快确认。</div>
+      ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>`;
+  } catch (e) { toast(e.message); }
+};
+
+// ---------- 店主后台 ----------
+const isAdminPage = location.pathname === '/admin';
+let adminData = null, adminTab = 'orders', editingId = null;
+const STATUS = { pending: '待确认', confirmed: '已确认', delivering: '配送中', done: '已完成', cancelled: '已取消' };
+
+async function initAdmin() {
+  $('#storefront').style.display = 'none';
+  $('#admin').style.display = 'block';
+  $('#cartBtn').style.display = 'none';
+  $('#ownerLink').textContent = '返回小店';
+  $('#ownerLink').href = '/';
+  try { adminData = await api('/api/admin/data'); renderAdmin(); }
+  catch { renderLogin(); }
+}
+function renderLogin() {
+  $('#admin').innerHTML = `<div class="form-card" style="max-width:380px;margin:40px auto">
+    <h2 style="margin-bottom:14px">店主登录</h2>
+    <label>后台密码</label><input type="password" id="pwd" placeholder="请输入店主密码">
+    <button class="btn" style="width:100%;margin-top:16px" onclick="doLogin()">登录</button></div>`;
+  $('#pwd').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
+}
+window.doLogin = async () => {
+  try { await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#pwd').value }) });
+    adminData = await api('/api/admin/data'); renderAdmin(); }
+  catch (e) { toast(e.message); }
+};
+window.doLogout = async () => { await api('/api/admin/logout', { method: 'POST' }); location.href = '/'; };
+async function reloadAdmin() { adminData = await api('/api/admin/data'); renderAdmin(); }
+
+function renderAdmin() {
+  const pending = adminData.orders.filter((o) => o.status === 'pending').length;
+  $('#admin').innerHTML = `
+    <div class="admin-tabs">
+      ${[['orders', `订单管理${pending ? '（' + pending + '待确认）' : ''}`], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
+        .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${label}</button>`).join('')}
+      <span style="flex:1"></span><button class="btn ghost small" onclick="doLogout()">退出登录</button>
+    </div><div id="adminBody"></div>`;
+  ({ orders: renderOrders, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
+}
+function renderOrders() {
+  $('#adminBody').innerHTML = adminData.orders.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
+    ${adminData.orders.map((o) => `<tr>
+      <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}</td>
+      <td>${o.name}<br>${o.phone}<br><span style="color:#6b7280">${o.address || ''}${o.note ? '<br>备注：' + o.note : ''}</span></td>
+      <td>${o.items.map((i) => `${i.name}（${i.spec}）×${i.qty}`).join('<br>')}</td>
+      <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
+      <td><span class="status ${o.status}">${STATUS[o.status]}</span></td>
+      <td>${Object.entries(STATUS).filter(([k]) => k !== o.status)
+        .map(([k, v]) => `<button class="btn ghost small" style="margin:2px" onclick="setStatus('${o.id}','${k}')">${v}</button>`).join('')}</td>
+    </tr>`).join('')}</table>`
+    : '<div class="form-card">还没有订单。把小店链接或二维码发给顾客，订单会出现在这里。</div>';
+}
+window.setStatus = async (id, status) => {
+  await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status }) });
+  toast('订单状态已更新'); reloadAdmin();
+};
+async function renderPurchase() {
+  const { list } = await api('/api/admin/purchase-list');
+  $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（待确认+已确认订单汇总）</h3>
+    ${list.length ? list.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）</span><b>×${i.qty}</b></div>`).join('')
+      : '<p style="color:#6b7280">暂无待采购商品。</p>'}
+    <p style="font-size:12.5px;color:#6b7280;margin-top:10px">照着这张清单去山姆极速达下单采购，拆分小包后配送。</p></div>`;
+}
+function renderAdminProducts() {
+  const editing = adminData.products.find((p) => p.id === editingId);
+  $('#adminBody').innerHTML = `
+    <div class="form-card"><h3>${editing ? '编辑商品' : '新增商品'}</h3>
+      <label>商品名</label><input id="pName" value="${editing ? editing.name : ''}">
+      <label>分类</label><input id="pCat" value="${editing ? editing.category : '饼干糕点'}" placeholder="饼干糕点/卤味肉类/坚果果干/糖果/尝鲜套餐/日用纸品/洗护清洁">
+      <label>卖点标签</label><input id="pTag" value="${editing ? editing.tag : ''}">
+      <label>描述</label><input id="pDesc" value="${editing ? editing.desc : ''}">
+      <label>规格（每行一个，格式：规格名 价格，如 10小包 13.9）</label>
+      <textarea id="pSpecs" rows="3">${editing ? editing.specs.map((s) => s.label + ' ' + s.price).join('\n') : '1小包 1.4'}</textarea>
+      <label>商品图片（上传实拍图替换占位图，jpg/png/webp，3MB内）</label>
+      <input type="file" id="pImg" accept="image/jpeg,image/png,image/webp">
+      <div id="pImgPreview" style="margin-top:8px">${editing ? `<img class="thumb" src="${editing.imageUrl}">` : ''}</div>
+      <label><input type="checkbox" id="pOn" style="width:auto" ${!editing || editing.onShelf ? 'checked' : ''}> 上架销售</label>
+      <div style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn" onclick="saveProduct()">${editing ? '保存修改' : '新增商品'}</button>
+        ${editing ? '<button class="btn ghost" onclick="editingId=null;renderAdmin()">取消编辑</button>' : ''}
+      </div></div>
+    <table><tr><th>图片</th><th>商品</th><th>分类</th><th>规格价格</th><th>状态</th><th>操作</th></tr>
+    ${adminData.products.map((p) => `<tr>
+      <td><img class="thumb" src="${p.imageUrl}"></td><td><b>${p.name}</b></td><td>${p.category}</td>
+      <td>${p.specs.map((s) => `${s.label} ${money(s.price)}`).join('<br>')}</td>
+      <td>${p.onShelf ? '上架中' : '已下架'}</td>
+      <td><button class="btn ghost small" onclick="editingId='${p.id}';renderAdmin()">编辑</button>
+          <button class="btn danger small" onclick="delProduct('${p.id}','${p.name}')">删除</button></td></tr>`).join('')}
+    </table>`;
+}
+window.saveProduct = async () => {
+  try {
+    let image = editingId ? (adminData.products.find((p) => p.id === editingId).image || null) : null;
+    const file = $('#pImg').files[0];
+    if (file) {
+      const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file); });
+      image = (await api('/api/admin/upload', { method: 'POST', body: JSON.stringify({ dataUrl }) })).url;
+    }
+    const specs = $('#pSpecs').value.split('\n').map((line) => {
+      const m = line.trim().match(/^(.+?)\s+([\d.]+)$/);
+      return m ? { label: m[1], price: Number(m[2]) } : null;
+    }).filter(Boolean);
+    const body = { name: $('#pName').value.trim(), category: $('#pCat').value.trim(), tag: $('#pTag').value.trim(),
+      desc: $('#pDesc').value.trim(), specs, onShelf: $('#pOn').checked, image,
+      color: editingId ? adminData.products.find((p) => p.id === editingId).color : '#0f766e' };
+    if (editingId) await api('/api/admin/products/' + editingId, { method: 'PUT', body: JSON.stringify(body) });
+    else await api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) });
+    editingId = null; toast('已保存，顾客端立即同步'); reloadAdmin();
+  } catch (e) { toast(e.message); }
+};
+window.delProduct = async (id, name) => {
+  if (!confirm(`确定删除「${name}」？`)) return;
+  await api('/api/admin/products/' + id, { method: 'DELETE' }); toast('已删除'); reloadAdmin();
+};
+function renderSettings() {
+  const s = adminData.settings;
+  $('#adminBody').innerHTML = `<div class="form-card"><h3>店铺与配送设置</h3>
+    <label>店名</label><input id="sName" value="${s.shopName}">
+    <label>配送范围</label><input id="sArea" value="${s.area}">
+    <label>最低起送（元）</label><input id="sMin" type="number" step="0.1" value="${s.minOrder}">
+    <label>满额免配送费（元）</label><input id="sFree" type="number" step="0.1" value="${s.freeDeliveryOver}">
+    <label>配送费（元）</label><input id="sFee" type="number" step="0.1" value="${s.deliveryFee}">
+    <label>店铺公告</label><textarea id="sNotice" rows="3">${s.notice}</textarea>
+    <button class="btn" style="margin-top:14px" onclick="saveSettings()">保存设置</button></div>`;
+}
+window.saveSettings = async () => {
+  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+    shopName: $('#sName').value, area: $('#sArea').value, notice: $('#sNotice').value,
+    minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value),
+  })});
+  toast('设置已保存，顾客端立即同步'); reloadAdmin();
+};
+
+loadShop().then(() => { if (isAdminPage) initAdmin(); });
+</script>
+</body>
+</html>
