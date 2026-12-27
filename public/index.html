@@ -42,6 +42,7 @@
   .card .desc{font-size:12.5px;color:#6b7280;line-height:1.6;min-height:36px}
   .specs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
   .spec{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+  .spec.whole{border-color:#b45309;color:#92400e;background:#fffbeb;font-weight:600}
   .spec.active{border-color:#0f766e;color:#0f766e;background:#ecfdf5;font-weight:600}
   .card .foot{display:flex;align-items:center;justify-content:space-between}
   .price{color:#b91c1c;font-size:19px;font-weight:700}
@@ -174,6 +175,7 @@ async function loadShop() {
 }
 function packCount(label) { const m = String(label).match(/(\d+)\s*(小包|粒|根|支|包|卷|袋|块|瓶)/); return m ? Number(m[1]) : 1; }
 function refPrice(p, si) {
+  if (/原装|未拆/.test(p.specs[si].label)) return null;
   const n = packCount(p.specs[si].label);
   if (n <= 1 || si === 0) return null;
   const ref = Math.round(p.specs[0].price * n * 10) / 10;
@@ -183,6 +185,7 @@ function badges(p) {
   const list = [];
   if (p.tag) list.push(`<span class="badge ${/TOP|热榜|热销/.test(p.tag) ? 'hot' : /组合|全家福|推荐/.test(p.tag) ? 'combo' : ''}">${p.tag}</span>`);
   if (/独立/.test(p.desc) || p.specs.some((x) => x.label.includes('小包'))) list.push('<span class="badge green">独立小包</span>');
+  if (p.specs.some((x) => /原装/.test(x.label))) list.push('<span class="badge combo">整箱原装可选</span>');
   list.push('<span class="badge green">当天送</span>');
   return `<div class="badges">${list.slice(0, 3).join('')}</div>`;
 }
@@ -199,7 +202,7 @@ function renderProducts() {
         ${badges(p)}
         <h3 onclick="openDetail('${p.id}')">${p.name}</h3><div class="desc">${p.desc}</div>
         <div class="specs">${p.specs.map((s, i) =>
-          `<button class="spec ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} ${money(s.price)}</button>`).join('')}
+          `<button class="spec ${/原装/.test(s.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} ${money(s.price)}</button>`).join('')}
         </div>
         <div class="foot"><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
         <button class="btn small" onclick="addCart('${p.id}')">加入购物车</button></div>
@@ -220,10 +223,10 @@ window.openDetail = (id) => {
     ${badges(p)}
     <h2 style="margin:4px 0 6px">${p.name}</h2>
     <p style="font-size:13.5px;color:#4b5563;line-height:1.7">${p.desc}</p>
-    <div class="selling">✓ 只卖独立密封小包，只拆外包装<br>✓ 下单后极速采购分装，当天送达<br>✓ ${s.area}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
+    <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${s.area}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
     <label>选择规格</label>
     <div class="specs">${p.specs.map((sp, i) =>
-      `<button class="spec ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} ${money(sp.price)}</button>`).join('')}</div>
+      `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} ${money(sp.price)}</button>`).join('')}</div>
     <div class="qty-row"><span>数量</span><div class="qty"><button onclick="chgDetailQty('${p.id}',-1)">−</button><b id="detailQty">${detailQty}</b><button onclick="chgDetailQty('${p.id}',1)">+</button></div>
     <span style="color:#6b7280;font-size:12.5px">小计 <b id="detailSubtotal" style="color:#b91c1c">${money(p.specs[si].price * detailQty)}</b></span></div>
     <div class="detail-actions">
