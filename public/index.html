@@ -96,7 +96,7 @@
   <div class="notice" id="notice"></div>
   <div class="steps">
     <div class="step"><b>1. 选小包下单</b><span id="step1"></span></div>
-    <div class="step"><b>2. 微信确认付款</b><span>店主确认价格与时段后再付</span></div>
+    <div class="step"><b>2. 扫码付款</b><span>下单后扫经营码付款，备注订单号</span></div>
     <div class="step"><b>3. 当天送到楼下</b><span id="step3"></span></div>
   </div>
   <input class="search" id="search" placeholder="搜零食、日用品，比如：鸭掌、棉柔巾">
@@ -243,9 +243,9 @@ window.submitOrder = async () => {
     cart = []; updateCartBar();
     $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
       <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
-      店主会尽快微信与您确认，确认后再付款。也可以截图本页发给店主微信加快确认。</div>
+      请扫码付款，付款时备注订单号 #${order.orderNo}。店主核对到账后开始采购，订单不可取消。</div>
       ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
-      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>`;
+      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>`;
   } catch (e) { toast(e.message); }
 };
 
