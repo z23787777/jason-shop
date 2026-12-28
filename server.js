@@ -46,9 +46,50 @@ loadDb();
 // ---------- 工具 ----------
 const sendJson = (res, code, obj) => {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(body);
 };
+// 是否 HTTPS（Railway 等反向代理通过 x-forwarded-proto 告知）
+const isHttps = (req) => req.socket.encrypted ||
+  String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+// 客户端 IP：取 x-forwarded-for 最后一项（可信代理追加的真实 IP，防伪造绕过限流）
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : (req.socket.remoteAddress || 'unknown');
+}
+// 长度安全的恒定时间比较（先哈希再比，不泄漏长度、不会因长度不同抛错）
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+// 通用限流：同一 IP 在窗口内最多 limit 次
+function makeRateLimiter(limit, windowMs) {
+  const hits = new Map();
+  return (req) => {
+    const ip = clientIp(req);
+    const now = Date.now();
+    if (hits.size > 5000) { // 防内存无限增长：清掉过期记录
+      for (const [k, v] of hits) if (!v.length || now - v[v.length - 1] > windowMs) hits.delete(k);
+    }
+    const list = (hits.get(ip) || []).filter((t) => now - t < windowMs);
+    list.push(now);
+    hits.set(ip, list);
+    return list.length > limit;
+  };
+}
+// 安全响应头（CSP 兼容现有内联脚本/样式的单页应用；无任何外部资源）
+function setSecurityHeaders(req, res) {
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; " +
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+}
 const readBody = (req) => new Promise((resolve, reject) => {
   let size = 0; const chunks = [];
   req.on('data', (c) => { size += c.length; if (size > 6 * 1024 * 1024) reject(new Error('请求体过大')); else chunks.push(c); });
@@ -64,15 +105,28 @@ const shanghaiDate = (d) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(d);
 // 订单查询限流：同一 IP 每分钟最多 20 次，防枚举订单号
-const lookupHits = new Map();
-function lookupThrottled(req) {
-  const ip = req.socket.remoteAddress || 'unknown';
-  const now = Date.now();
-  const hits = (lookupHits.get(ip) || []).filter((t) => now - t < 60 * 1000);
-  hits.push(now);
-  lookupHits.set(ip, hits);
-  return hits.length > 20;
+const lookupThrottled = makeRateLimiter(20, 60 * 1000);
+// 下单限流：同一 IP 10 分钟最多 10 单，防刷单/灌垃圾订单
+const orderThrottled = makeRateLimiter(10, 10 * 60 * 1000);
+// 后台登录防爆破：同一 IP 15 分钟内失败 5 次锁定 15 分钟
+const loginFails = new Map();
+function loginLocked(req) {
+  const rec = loginFails.get(clientIp(req));
+  return !!(rec && rec.lockUntil > Date.now());
 }
+function recordLoginFail(req) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  if (loginFails.size > 5000) {
+    for (const [k, v] of loginFails) if (v.lockUntil < now && now - v.firstAt > 15 * 60 * 1000) loginFails.delete(k);
+  }
+  let rec = loginFails.get(ip);
+  if (!rec || now - rec.firstAt > 15 * 60 * 1000) rec = { fails: 0, firstAt: now, lockUntil: 0 };
+  rec.fails += 1;
+  if (rec.fails >= 5) rec.lockUntil = now + 15 * 60 * 1000;
+  loginFails.set(ip, rec);
+}
+const clearLoginFails = (req) => loginFails.delete(clientIp(req));
 
 // 店主登录令牌（HMAC 签名，12 小时有效）
 function makeToken() {
@@ -84,15 +138,19 @@ function isAdmin(req) {
   const cookie = req.headers.cookie || '';
   const m = cookie.match(/admin_token=([^;]+)/);
   if (!m) return false;
-  const [exp, sig] = decodeURIComponent(m[1]).split('.');
-  if (!exp || Number(exp) < Date.now()) return false;
+  let exp, sig;
+  try { [exp, sig] = decodeURIComponent(m[1]).split('.'); } catch { return false; }
+  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
   const expect = crypto.createHmac('sha256', SESSION_SECRET).update(exp).digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(sig || ''), Buffer.from(expect));
+  return safeEqual(sig, expect);
 }
 
 // 商品占位插画图（本地生成 SVG，无版权图片；店主上传实拍图后自动替换）
+const escapeXml = (s) => String(s).replace(/[<>&"']/g, (c) =>
+  ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 function placeholderSvg(p) {
-  const initial = (p.name || '店').slice(0, 2);
+  const initial = escapeXml((p.name || '店').slice(0, 2));
+  const safeName = escapeXml(p.name || '');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="${p.color || '#0f766e'}"/><stop offset="1" stop-color="#0b3d39"/></linearGradient></defs>
@@ -102,7 +160,7 @@ function placeholderSvg(p) {
 <rect x="170" y="95" width="260" height="210" rx="22" fill="#ffffff" opacity="0.92"/>
 <text x="300" y="205" font-size="72" font-weight="bold" fill="${p.color || '#0f766e'}" text-anchor="middle" font-family="sans-serif">${initial}</text>
 <text x="300" y="262" font-size="26" fill="#555" text-anchor="middle" font-family="sans-serif">独立密封小包</text>
-<text x="300" y="375" font-size="30" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${p.name}</text>
+<text x="300" y="375" font-size="30" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${safeName}</text>
 </svg>`;
   return svg;
 }
@@ -123,12 +181,19 @@ async function handleApi(req, res, url) {
 
   // 顾客端：下单（服务端按商品规格重新算价，防篡改）
   if (pathname === '/api/orders' && method === 'POST') {
+    if (orderThrottled(req)) return sendJson(res, 429, { error: '下单太频繁，请稍后再试' });
     const body = await readBody(req);
-    const { name, phone, address, fulfillment, note, items } = body;
+    const { fulfillment, items } = body;
+    // 输入校验：强制字符串并限长，防异常数据入库/撑爆存储
+    const name = String(body.name || '').trim().slice(0, 30);
+    const phone = String(body.phone || '').trim().slice(0, 20);
+    const address = String(body.address || '').trim().slice(0, 200);
+    const note = String(body.note || '').trim().slice(0, 200);
     if (!name || !phone) return sendJson(res, 400, { error: '请填写姓名和手机号' });
-    if (!Array.isArray(items) || !items.length) return sendJson(res, 400, { error: '购物车是空的' });
+    if (!/^[\d+\-\s]{5,20}$/.test(phone)) return sendJson(res, 400, { error: '手机号格式不正确' });
+    if (!Array.isArray(items) || !items.length || items.length > 50) return sendJson(res, 400, { error: '购物车是空的' });
     const isPickup = fulfillment === 'pickup';
-    if (!isPickup && (!address || address.trim().length < 5)) return sendJson(res, 400, { error: '请填写详细配送地址' });
+    if (!isPickup && address.length < 5) return sendJson(res, 400, { error: '请填写详细配送地址' });
 
     const orderItems = [];
     let subtotal = 0;
@@ -137,7 +202,7 @@ async function handleApi(req, res, url) {
       if (!p) return sendJson(res, 400, { error: '有商品已下架，请刷新页面' });
       const spec = p.specs[it.specIndex];
       if (!spec) return sendJson(res, 400, { error: '商品规格不存在' });
-      const qty = Math.max(1, Math.min(999, parseInt(it.qty) || 1));
+      const qty = Math.max(1, Math.min(99, parseInt(it.qty) || 1));
       orderItems.push({ productId: p.id, name: p.name, spec: spec.label, price: spec.price, qty });
       subtotal += spec.price * qty;
     }
@@ -152,7 +217,7 @@ async function handleApi(req, res, url) {
       orderNo: db.nextOrderNo++,
       createdAt: new Date().toISOString(),
       name, phone, address: isPickup ? '' : address, fulfillment: isPickup ? 'pickup' : 'delivery',
-      note: note || '', items: orderItems, subtotal, deliveryFee,
+      note, items: orderItems, subtotal, deliveryFee,
       total: round2(subtotal + deliveryFee), status: 'pending', // pending/confirmed/delivering/done/cancelled
     };
     db.orders.unshift(order);
@@ -178,18 +243,26 @@ async function handleApi(req, res, url) {
 
   // 店主登录
   if (pathname === '/api/admin/login' && method === 'POST') {
+    if (loginLocked(req)) return sendJson(res, 429, { error: '尝试次数过多，请 15 分钟后再试' });
     const { password } = await readBody(req);
-    const ok = typeof password === 'string' && password.length === ADMIN_PASSWORD.length &&
-      crypto.timingSafeEqual(Buffer.from(password), Buffer.from(ADMIN_PASSWORD));
-    if (!ok) return sendJson(res, 401, { error: '密码不正确' });
+    const ok = typeof password === 'string' && password.length <= 200 && safeEqual(password, ADMIN_PASSWORD);
+    if (!ok) {
+      recordLoginFail(req);
+      await new Promise((r) => setTimeout(r, 300)); // 失败延迟，进一步拖慢爆破
+      return sendJson(res, 401, { error: '密码不正确' });
+    }
+    clearLoginFails(req);
+    const secure = isHttps(req) ? '; Secure' : '';
     res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Set-Cookie': `admin_token=${encodeURIComponent(makeToken())}; HttpOnly; Path=/; Max-Age=${12 * 3600}; SameSite=Lax`,
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+      'Set-Cookie': `admin_token=${encodeURIComponent(makeToken())}; HttpOnly; Path=/; Max-Age=${12 * 3600}; SameSite=Lax${secure}`,
     });
     return res.end(JSON.stringify({ ok: true }));
   }
   if (pathname === '/api/admin/logout' && method === 'POST') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'admin_token=; HttpOnly; Path=/; Max-Age=0' });
+    const secure = isHttps(req) ? '; Secure' : '';
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+      'Set-Cookie': `admin_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${secure}` });
     return res.end(JSON.stringify({ ok: true }));
   }
 
@@ -288,7 +361,14 @@ async function handleApi(req, res, url) {
       if (!m) return sendJson(res, 400, { error: '只支持 jpg/png/webp 图片' });
       const buf = Buffer.from(m[2], 'base64');
       if (buf.length > 3 * 1024 * 1024) return sendJson(res, 400, { error: '图片不能超过 3MB' });
-      const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+      // 魔数校验：按文件头判断真实类型，不信任声明的 MIME，防伪装文件上传
+      const detected =
+        buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? 'jpeg' :
+        buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png' :
+        buf.length > 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buf.subarray(8, 12).toString('ascii') === 'WEBP' ? 'webp' : null;
+      if (!detected || detected !== m[1]) return sendJson(res, 400, { error: '图片文件不合法，只支持 jpg/png/webp' });
+      const ext = detected === 'jpeg' ? 'jpg' : detected;
       const filename = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '.' + ext;
       fs.writeFileSync(path.join(UPLOAD_DIR, filename), buf);
       return sendJson(res, 201, { url: '/uploads/' + filename });
@@ -296,9 +376,11 @@ async function handleApi(req, res, url) {
     // 配送/店铺设置
     if (pathname === '/api/admin/settings' && method === 'PUT') {
       const body = await readBody(req);
-      for (const k of ['shopName', 'area', 'notice']) if (typeof body[k] === 'string') db.settings[k] = body[k];
+      for (const k of ['shopName', 'area', 'notice']) {
+        if (typeof body[k] === 'string') db.settings[k] = body[k].slice(0, k === 'notice' ? 500 : 60);
+      }
       // 店主微信二维码：只接受后台上传的图片路径或空（清除），空时顾客端不显示
-      if (body.wechatQr === '' || (typeof body.wechatQr === 'string' && body.wechatQr.startsWith('/uploads/'))) {
+      if (body.wechatQr === '' || (typeof body.wechatQr === 'string' && /^\/uploads\/[\w.-]+$/.test(body.wechatQr))) {
         db.settings.wechatQr = body.wechatQr;
       }
       for (const k of ['minOrder', 'freeDeliveryOver', 'deliveryFee']) {
@@ -315,7 +397,7 @@ function sanitizeProduct(b) {
   const specs = (Array.isArray(b.specs) ? b.specs : [])
     .filter((s) => s && s.label && !isNaN(Number(s.price)))
     .map((s) => ({ label: String(s.label).slice(0, 30), price: round2(Number(s.price)) }));
-  if (!b.name || !specs.length) throw new Error('商品名和至少一个规格必填');
+  if (!b.name || !specs.length) { const e = new Error('商品名和至少一个规格必填'); e.status = 400; throw e; }
   return {
     name: String(b.name).slice(0, 60),
     category: String(b.category || '其他').slice(0, 20),
@@ -324,22 +406,23 @@ function sanitizeProduct(b) {
     color: /^#[0-9a-fA-F]{6}$/.test(b.color || '') ? b.color : '#0f766e',
     specs,
     onShelf: b.onShelf !== false,
-    image: typeof b.image === 'string' && b.image.startsWith('/uploads/') ? b.image : null,
+    image: typeof b.image === 'string' && /^\/uploads\/[\w.-]+$/.test(b.image) ? b.image : null,
   };
 }
 
 // ---------- 静态文件 ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
-function serveStatic(res, filePath) {
+function serveStatic(res, filePath, extraHeaders) {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('404 未找到');
   }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream', ...extraHeaders });
   fs.createReadStream(filePath).pipe(res);
 }
 
 const server = http.createServer(async (req, res) => {
+  setSecurityHeaders(req, res);
   try {
     const url = new URL(req.url, 'http://localhost');
     const { pathname } = url;
@@ -348,24 +431,29 @@ const server = http.createServer(async (req, res) => {
       const id = pathname.slice(5).replace(/\.svg$/, '');
       const p = db.products.find((x) => x.id === id);
       if (!p) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400',
+        'Content-Security-Policy': "sandbox" });
       return res.end(placeholderSvg(p));
     }
     if (pathname.startsWith('/uploads/')) {
       const name = path.basename(pathname);
-      return serveStatic(res, path.join(UPLOAD_DIR, name));
+      // 上传文件沙箱化：即使图片里藏脚本，直接打开也无法执行
+      return serveStatic(res, path.join(UPLOAD_DIR, name), { 'Content-Security-Policy': 'sandbox' });
     }
     // 前端单页应用：/ 与 /admin 都返回 index.html
     if (pathname === '/' || pathname === '/admin') return serveStatic(res, path.join(PUBLIC_DIR, 'index.html'));
     const safe = path.normalize(path.join(PUBLIC_DIR, pathname));
-    if (safe.startsWith(PUBLIC_DIR)) return serveStatic(res, safe);
+    if (safe === PUBLIC_DIR || safe.startsWith(PUBLIC_DIR + path.sep)) return serveStatic(res, safe);
     res.writeHead(403); res.end();
   } catch (e) {
-    sendJson(res, 500, { error: e.message || '服务器错误' });
+    if (!e.status) console.error(e);
+    sendJson(res, e.status || 500, { error: e.status ? e.message : '服务器错误' });
   }
 });
 
 server.listen(PORT, () => {
   console.log(`Jason精选小店已启动: http://localhost:${PORT}  店主后台: http://localhost:${PORT}/admin`);
   if (ADMIN_PASSWORD === 'changeme123') console.log('警告：正在使用默认后台密码 changeme123，上线前务必通过环境变量 ADMIN_PASSWORD 修改！');
+  else if (ADMIN_PASSWORD.length < 12) console.log('警告：后台密码不足 12 位，建议改成 12 位以上大小写+数字+符号的随机密码。');
+  if (!process.env.SESSION_SECRET) console.log('警告：未设置 SESSION_SECRET，建议在环境变量里设一个 32 位以上随机字符串。');
 });
