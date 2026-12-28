@@ -4,7 +4,7 @@ const P = (name, category, tag, desc, color, specs) => ({
   name, category, tag, desc, color,
   specs: specs.map(([label, price]) => ({ label, price })),
   onShelf: true,
-  image: null,
+  image: null, images: [], // 多图（最多6张，第一张封面），后台上传
 });
 
 module.exports = {

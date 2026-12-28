@@ -26,6 +26,11 @@ function loadDb() {
     // 兼容旧数据：补齐后来新增的设置项
     db.settings = { ...seed.settings, ...db.settings };
     if (typeof db.settings.wechatQr !== 'string') db.settings.wechatQr = '';
+    // 兼容旧数据：单图 image 迁移为多图 images（第一张为封面）
+    for (const p of db.products || []) {
+      p.images = normalizeImages(p.images, p.image);
+      p.image = p.images[0] || null;
+    }
   } else {
     db = {
       settings: { ...seed.settings },
@@ -151,20 +156,36 @@ const escapeXml = (s) => String(s).replace(/[<>&"']/g, (c) =>
 function placeholderSvg(p) {
   const initial = escapeXml((p.name || '店').slice(0, 2));
   const safeName = escapeXml(p.name || '');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="${p.color || '#0f766e'}"/><stop offset="1" stop-color="#0b3d39"/></linearGradient></defs>
 <rect width="600" height="450" fill="url(#g)"/>
-<circle cx="500" cy="70" r="120" fill="#ffffff" opacity="0.12"/>
-<circle cx="70" cy="400" r="90" fill="#ffffff" opacity="0.10"/>
-<rect x="170" y="95" width="260" height="210" rx="22" fill="#ffffff" opacity="0.92"/>
-<text x="300" y="205" font-size="72" font-weight="bold" fill="${p.color || '#0f766e'}" text-anchor="middle" font-family="sans-serif">${initial}</text>
-<text x="300" y="262" font-size="26" fill="#555" text-anchor="middle" font-family="sans-serif">独立密封小包</text>
-<text x="300" y="375" font-size="30" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${safeName}</text>
+<circle cx="500" cy="100" r="120" fill="#ffffff" opacity="0.12"/>
+<circle cx="70" cy="510" r="90" fill="#ffffff" opacity="0.10"/>
+<rect x="170" y="150" width="260" height="230" rx="22" fill="#ffffff" opacity="0.92"/>
+<text x="300" y="268" font-size="72" font-weight="bold" fill="${p.color || '#0f766e'}" text-anchor="middle" font-family="sans-serif">${initial}</text>
+<text x="300" y="330" font-size="26" fill="#555" text-anchor="middle" font-family="sans-serif">独立密封小包</text>
+<text x="300" y="460" font-size="30" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${safeName}</text>
 </svg>`;
   return svg;
 }
-const productImageUrl = (p) => p.image || ('/img/' + p.id + '.svg');
+// 商品多图：images 数组（最多 6 张，第一张为封面），兼容旧单图 image 字段
+const isUploadPath = (v) => typeof v === 'string' && /^\/uploads\/[\w.-]+$/.test(v);
+// 注意：loadDb() 在文件靠前处调用，本函数须不依赖后面才初始化的 const
+function normalizeImages(images, image) {
+  const ok = (v) => typeof v === 'string' && /^\/uploads\/[\w.-]+$/.test(v);
+  const list = Array.isArray(images) ? images.filter(ok) : [];
+  if (!list.length && ok(image)) list.push(image);
+  return [...new Set(list)].slice(0, 6);
+}
+const productImageUrls = (p) => {
+  const imgs = normalizeImages(p.images, p.image);
+  return imgs.length ? imgs : ['/img/' + p.id + '.svg'];
+};
+const productImageUrl = (p) => productImageUrls(p)[0];
+const withImages = (p) => ({ ...p, images: normalizeImages(p.images, p.image),
+  image: normalizeImages(p.images, p.image)[0] || null,
+  imageUrl: productImageUrl(p), imageUrls: productImageUrls(p) });
 
 // ---------- API ----------
 async function handleApi(req, res, url) {
@@ -175,7 +196,7 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/shop' && method === 'GET') {
     return sendJson(res, 200, {
       settings: db.settings,
-      products: db.products.filter((p) => p.onShelf).map((p) => ({ ...p, imageUrl: productImageUrl(p) })),
+      products: db.products.filter((p) => p.onShelf).map(withImages),
     });
   }
 
@@ -298,7 +319,7 @@ async function handleApi(req, res, url) {
     if (pathname === '/api/admin/data' && method === 'GET') {
       return sendJson(res, 200, {
         settings: db.settings,
-        products: db.products.map((p) => ({ ...p, imageUrl: productImageUrl(p) })),
+        products: db.products.map(withImages),
         orders: db.orders,
       });
     }
@@ -363,7 +384,7 @@ async function handleApi(req, res, url) {
       const p = sanitizeProduct(body);
       p.id = 'p' + Date.now().toString(36);
       db.products.push(p); saveDb();
-      return sendJson(res, 201, { product: { ...p, imageUrl: productImageUrl(p) } });
+      return sendJson(res, 201, { product: withImages(p) });
     }
     const prodMatch = pathname.match(/^\/api\/admin\/products\/([\w-]+)$/);
     if (prodMatch && method === 'PUT') {
@@ -372,7 +393,7 @@ async function handleApi(req, res, url) {
       const p = sanitizeProduct(await readBody(req));
       p.id = db.products[idx].id;
       db.products[idx] = p; saveDb();
-      return sendJson(res, 200, { product: { ...p, imageUrl: productImageUrl(p) } });
+      return sendJson(res, 200, { product: withImages(p) });
     }
     if (prodMatch && method === 'DELETE') {
       db.products = db.products.filter((x) => x.id !== prodMatch[1]);
@@ -434,7 +455,9 @@ function sanitizeProduct(b) {
     color: /^#[0-9a-fA-F]{6}$/.test(b.color || '') ? b.color : '#0f766e',
     specs,
     onShelf: b.onShelf !== false,
-    image: typeof b.image === 'string' && /^\/uploads\/[\w.-]+$/.test(b.image) ? b.image : null,
+    // 多图：只接受后台上传路径，去重、最多 6 张，第一张为封面；兼容旧单图 image
+    images: normalizeImages(b.images, b.image),
+    image: normalizeImages(b.images, b.image)[0] || null,
   };
 }
 
