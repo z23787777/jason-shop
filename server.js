@@ -419,6 +419,39 @@ async function handleApi(req, res, url) {
         orders: db.orders,
       });
     }
+    // 数据备份导出：下载商品/订单/设置 JSON。递归剔除密钥类字段
+    // （webhook 地址、密码、会话/令牌/secret 等），备份文件可安全另存；
+    // 但仍含顾客姓名/电话/地址，店主需妥善保管、勿外传。
+    if (pathname === '/api/admin/backup' && method === 'GET') {
+      const SECRET_KEY = /webhook|password|passwd|session|secret|token|credential|api[_-]?key/i;
+      const stripSecrets = (v) => {
+        if (Array.isArray(v)) return v.map(stripSecrets);
+        if (v && typeof v === 'object') {
+          const out = {};
+          for (const [k, val] of Object.entries(v)) {
+            if (SECRET_KEY.test(k)) continue;
+            out[k] = stripSecrets(val);
+          }
+          return out;
+        }
+        return v;
+      };
+      const backup = stripSecrets({
+        exportedAt: new Date().toISOString(),
+        settings: db.settings,
+        products: db.products,
+        orders: db.orders,
+        nextOrderNo: db.nextOrderNo,
+      });
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+      const body = JSON.stringify(backup, null, 2);
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="jason-shop-backup-${stamp}.json"`,
+        'Cache-Control': 'no-store',
+      });
+      return res.end(body);
+    }
     // 数据看板：今日订单/营业额/客单价 + 爆款排行（待付款/已取消不计入营业额与排行）
     // 可选 ?date=YYYY-MM-DD 查看最近30天内某一天（上海时区），默认今天
     if (pathname === '/api/admin/stats' && method === 'GET') {
