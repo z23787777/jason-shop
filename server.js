@@ -417,12 +417,47 @@ async function handleApi(req, res, url) {
       };
       const statusCounts = {};
       for (const o of db.orders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+      // 近14天每日明细（上海时区，含今天；待付款/已取消不计）
+      const [ty, tm, td] = today.split('-').map(Number);
+      const byDate = new Map();
+      for (const o of valid) {
+        const d = shanghaiDate(new Date(o.createdAt));
+        const cur = byDate.get(d) || { orders: 0, revenue: 0 };
+        cur.orders += 1; cur.revenue = round2(cur.revenue + o.total);
+        byDate.set(d, cur);
+      }
+      const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const daily = [];
+      for (let i = 13; i >= 0; i--) {
+        const dt = new Date(Date.UTC(ty, tm - 1, td - i));
+        const date = dt.toISOString().slice(0, 10);
+        const cur = byDate.get(date) || { orders: 0, revenue: 0 };
+        daily.push({
+          date, weekday: WEEK[dt.getUTCDay()], orders: cur.orders, revenue: cur.revenue,
+          aov: cur.orders ? round2(cur.revenue / cur.orders) : 0,
+        });
+      }
+      const agg = (list) => {
+        const orders = list.reduce((n, d) => n + d.orders, 0);
+        const revenue = round2(list.reduce((n, d) => n + d.revenue, 0));
+        return { orders, revenue, aov: orders ? round2(revenue / orders) : 0 };
+      };
+      const yesterday = daily[daily.length - 2];
+      const last7 = agg(daily.slice(-7));
+      const prev7 = agg(daily.slice(0, 7));
+      const cmp = (cur, prev) => ({
+        ordersDiff: cur.orders - prev.orders,
+        revenueDiff: round2(cur.revenue - prev.revenue),
+        revenuePct: prev.revenue ? round2((cur.revenue - prev.revenue) / prev.revenue * 100) : null,
+      });
       return sendJson(res, 200, {
         date: today,
-        today: {
-          orders: todayOrders.length, revenue: sum(todayOrders),
-          aov: todayOrders.length ? round2(sum(todayOrders) / todayOrders.length) : 0,
-        },
+        today: daily[daily.length - 1],
+        yesterday,
+        todayVsYesterday: cmp(daily[daily.length - 1], yesterday),
+        daily,
+        last7, prev7,
+        last7VsPrev7: cmp(last7, prev7),
         total: {
           orders: valid.length, revenue: sum(valid),
           aov: valid.length ? round2(sum(valid) / valid.length) : 0,
