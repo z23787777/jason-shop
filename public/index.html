@@ -55,6 +55,7 @@
   .qty{display:flex;align-items:center;gap:8px}
   .qty button{width:26px;height:26px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer}
   .hint{background:#ecfdf5;border-radius:10px;padding:10px 12px;font-size:13px;margin:12px 0;line-height:1.7}
+  .pay-qr{display:block;width:min(260px,88%);height:auto;margin:0 auto;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.10)}
   .hint.warn{background:#fef3c7}
   label{display:block;font-size:13px;margin:12px 0 5px;font-weight:600}
   input,textarea,select{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px}
@@ -635,7 +636,7 @@ window.doLookup = async () => {
         `<div class="os ${i <= idx ? 'done' : ''}">${t}</div>`).join('')}</div>` : ''}
       ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>
-      ${order.status === 'unpaid' ? `<div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:200px;max-width:80%;border-radius:12px"><div class="hint">扫码付款 ${money(order.total)}，备注订单号 #${order.orderNo}</div></div>` : ''}
+      ${order.status === 'unpaid' ? `<div style="text-align:center;margin-top:14px"><img class="pay-qr" src="/pay-qr.png" alt="微信经营收款码"><div class="hint">扫码付款 ${money(order.total)}，备注订单号 #${order.orderNo}</div></div>` : ''}
       ${wechatQrHtml()}`;
     // 待付款倒计时（按服务端截止时间与服务端当前时间的差校准本机时钟）
     clearInterval(window._payTimer);
@@ -676,7 +677,7 @@ window.submitOrder = async () => {
       <div class="hint warn">订单号 #${order.orderNo}，合计 ${money(order.total)}，状态：待付款。<br>
       请在 ${cancelMins} 分钟内扫码付款，付款时备注订单号 #${order.orderNo}；超时未付款订单自动取消。店主核对到账后开始采购，确认采购后订单不可取消。小本生意，非质量问题不退不换。</div>
       ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
-      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
+      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img class="pay-qr" src="/pay-qr.png" alt="微信经营收款码"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
       <div class="hint">查进度：点页面右上角「查订单」，输入下单手机号 + 订单号 #${order.orderNo}，随时看采购/配送状态。</div>
       ${wechatQrHtml()}`;
     window._clientOrderId = null;
