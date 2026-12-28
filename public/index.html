@@ -945,9 +945,10 @@ async function renderStats() {
         </div>`).join('')}</div>
       <p style="font-size:12px;color:#9ca3af;margin-top:8px">橙色为今天；柱上数字为营业额（元），柱下为订单数。</p></div>`;
     const dailyTable = `<div class="form-card"><h3 style="margin-bottom:10px">每日统计（近14天）</h3>
-      <table><tr><th>日期</th><th>订单</th><th>营业额</th><th>客单价</th></tr>
-      ${[...st.daily].reverse().map((d, i) => `<tr onclick="pickStatsDate('${d.date}')" title="点击查看这一天" style="cursor:pointer${d.date === selectedStatsDate ? ';background:#fff7ed' : ''}"><td><b>${d.date}</b> ${d.weekday}${i === 0 ? '（今天）' : i === 1 ? '（昨天）' : ''}</td><td>${d.orders} 单</td><td>${money(d.revenue)}</td><td>${d.orders ? money(d.aov) : '—'}</td></tr>`).join('')}</table>
+      <table><tr><th>日期</th><th>订单</th><th>营业额</th><th>客单价</th><th>预估毛利</th></tr>
+      ${[...st.daily].reverse().map((d, i) => `<tr onclick="pickStatsDate('${d.date}')" title="点击查看这一天" style="cursor:pointer${d.date === selectedStatsDate ? ';background:#fff7ed' : ''}"><td><b>${d.date}</b> ${d.weekday}${i === 0 ? '（今天）' : i === 1 ? '（昨天）' : ''}</td><td>${d.orders} 单</td><td>${money(d.revenue)}</td><td>${d.orders ? money(d.aov) : '—'}</td><td>${d.profit && d.profit.knownRevenue ? money(d.profit.grossProfit) : '—'}</td></tr>`).join('')}</table>
       <p style="font-size:12px;color:#9ca3af;margin-top:8px">点击某一行可查看那一天的明细。</p></div>`;
+    const profitCard = (label, pf) => `<div class="stat-card"><small>${label}预估毛利（仅算填了成本的商品）</small><b>${pf && pf.knownRevenue ? money(pf.grossProfit) : '—'}</b><div class="delta flat">${pf && pf.knownRevenue ? `成本覆盖 ${pf.coverage}% · 毛利率 ${pf.margin}%` : '暂无成本数据，去商品管理填成本价'}</div></div>`;
     const sel = st.selected;
     const selLabel = sel.date === st.date ? '今天' : sel.date === st.yesterday.date ? '昨天' : sel.date.slice(5);
     const datePicker = `<div class="form-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -971,11 +972,14 @@ async function renderStats() {
         <div class="stat-card"><small>${selLabel}订单（${sel.date} ${sel.weekday}，不含待付款/已取消）</small><b>${sel.orders} 单</b>${delta(sel.vsPrevDay, '比前一天')}</div>
         <div class="stat-card"><small>${selLabel}营业额</small><b>${money(sel.revenue)}</b><div class="delta flat">前一天 ${sel.prevDay.orders} 单 · ${money(sel.prevDay.revenue)}</div></div>
         <div class="stat-card"><small>${selLabel}客单价</small><b>${money(sel.aov)}</b><div class="delta flat">前一天客单价 ${money(sel.prevDay.aov)}</div></div>
+        ${profitCard(selLabel, sel.profit)}
         <div class="stat-card"><small>${selLabel}订单状态</small><b style="font-size:15px;line-height:1.7">${Object.entries(STATUS).map(([k, v]) => `${v} ${sel.statusCounts[k] || 0}`).join(' · ')}</b></div>
         <div class="stat-card"><small>近7天订单 / 营业额</small><b>${st.last7.orders} 单 · ${money(st.last7.revenue)}</b>${delta(st.last7VsPrev7, '比前7天')}</div>
         <div class="stat-card"><small>近7天客单价</small><b>${money(st.last7.aov)}</b><div class="delta flat">日均 ${money(st.last7.revenue / 7)}</div></div>
         <div class="stat-card"><small>累计订单 / 营业额</small><b>${st.total.orders} 单 · ${money(st.total.revenue)}</b></div>
         <div class="stat-card"><small>累计客单价</small><b>${money(st.total.aov)}</b></div>
+        ${profitCard('累计', st.total.profit)}
+        ${profitCard('近7天', st.last7.profit)}
         <div class="stat-card"><small>订单状态分布</small><b style="font-size:15px;line-height:1.7">${Object.entries(STATUS).map(([k, v]) => `${v} ${st.statusCounts[k] || 0}`).join(' · ')}</b></div>
       </div>
       ${rankTable(sel.date + ' 爆款（按卖出份数）', sel.bestsellers)}
@@ -983,7 +987,7 @@ async function renderStats() {
       ${chart}
       ${dailyTable}
       ${rankTable('爆款排行（累计，按卖出份数）', st.bestsellers)}
-      <p style="font-size:12.5px;color:#6b7280">待付款和已取消订单不计入营业额、客单价和排行；营业额为订单合计（含配送费），不是利润。</p>`;
+      <p style="font-size:12.5px;color:#6b7280">待付款和已取消订单不计入营业额、客单价、排行和毛利；营业额为订单合计（含配送费）。预估毛利=有成本数据的商品销售额−成本，成本覆盖率=有成本商品销售额÷全部商品销售额；未扣配送人工、包装费，配送费收入也不计入毛利，仅供参考。在「商品管理」规格里填成本价后覆盖率会提高。</p>`;
   } catch (e) { $('#adminBody').innerHTML = `<div class="form-card">${e.message}</div>`; }
 }
 async function renderPurchase() {
@@ -1006,8 +1010,8 @@ function renderAdminProducts() {
       <label>分类</label><input id="pCat" value="${editing ? editing.category : '饼干糕点'}" placeholder="饼干糕点/卤味肉类/坚果果干/糖果/尝鲜套餐/洗护用品/卫生纸品/厨房日用">
       <label>卖点标签</label><input id="pTag" value="${editing ? editing.tag : ''}">
       <label>描述</label><input id="pDesc" value="${editing ? editing.desc : ''}">
-      <label>规格（每行一个，格式：规格名 价格，如 10小包 13.9）</label>
-      <textarea id="pSpecs" rows="3">${editing ? editing.specs.map((s) => s.label + ' ' + s.price).join('\n') : '1小包 1.4'}</textarea>
+      <label>规格（每行一个，格式：规格名 价格 成本价；成本价可不填、只在后台可见，如 10小包 13.9 7.7）</label>
+      <textarea id="pSpecs" rows="3">${editing ? editing.specs.map((s) => s.label + ' ' + s.price + (s.costPrice !== undefined ? ' ' + s.costPrice : '')).join('\n') : '1小包 1.4'}</textarea>
       <label>商品图片（可多选上传，最多6张，第一张为封面显示在商品卡片；jpg/png/webp，每张3MB内）</label>
       <input type="file" id="pImg" accept="image/jpeg,image/png,image/webp" multiple onchange="toast(this.files.length ? '已选' + this.files.length + '张，保存时上传并追加到现有图片后面' : '')">
       <div id="pImgPreview">${formImagesHtml()}</div>
@@ -1019,7 +1023,7 @@ function renderAdminProducts() {
     <table><tr><th>图片</th><th>商品</th><th>分类</th><th>规格价格</th><th>状态</th><th>操作</th></tr>
     ${adminData.products.map((p) => `<tr>
       <td><img class="thumb" src="${esc(p.imageUrl)}">${productImages(p).length > 1 ? `<div class="img-count">共${productImages(p).length}张</div>` : ''}</td><td><b>${esc(p.name)}</b></td><td>${p.category}</td>
-      <td>${p.specs.map((s) => `${esc(s.label)} ${money(s.price)}`).join('<br>')}</td>
+      <td>${p.specs.map((s) => `${esc(s.label)} ${money(s.price)}${s.costPrice !== undefined ? ` <span style="color:#9ca3af">成本${money(s.costPrice)}</span>` : ''}`).join('<br>')}</td>
       <td>${p.onShelf ? '上架中' : '已下架'}</td>
       <td><button class="btn ghost small" onclick="editingId='${p.id}';renderAdmin()">编辑</button>
           <button class="btn danger small" onclick="delProduct('${p.id}','${esc(p.name)}')">删除</button></td></tr>`).join('')}
@@ -1048,8 +1052,8 @@ window.saveProduct = async () => {
       images.push((await api('/api/admin/upload', { method: 'POST', body: JSON.stringify({ dataUrl }) })).url);
     }
     const specs = $('#pSpecs').value.split('\n').map((line) => {
-      const m = line.trim().match(/^(.+?)\s+([\d.]+)$/);
-      return m ? { label: m[1], price: Number(m[2]) } : null;
+      const m = line.trim().match(/^(.+?)\s+([\d.]+)(?:\s+([\d.]+))?$/);
+      return m ? { label: m[1], price: Number(m[2]), ...(m[3] !== undefined ? { costPrice: Number(m[3]) } : {}) } : null;
     }).filter(Boolean);
     const body = { name: $('#pName').value.trim(), category: $('#pCat').value.trim(), tag: $('#pTag').value.trim(),
       desc: $('#pDesc').value.trim(), specs, onShelf: $('#pOn').checked, images, image: images[0] || null,
