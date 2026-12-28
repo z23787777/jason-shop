@@ -58,6 +58,17 @@ function loadDb() {
       }
       db.costSeededV1 = true;
     }
+    // 整箱/整包原装规格去掉具体数量（如“约78小包”），只保留“（未拆）”，价格/成本不变；只跑一次
+    if (!db.wholePackCountRemovedV1) {
+      for (const prod of db.products || []) {
+        for (const spec of prod.specs || []) {
+          if (typeof spec.label === 'string' && /原装/.test(spec.label)) {
+            spec.label = spec.label.replace(/（约?\d+(?:小包|包|卷|根|粒|块|支|袋|瓶)·未拆）/g, '（未拆）');
+          }
+        }
+      }
+      db.wholePackCountRemovedV1 = true;
+    }
     // 尝鲜套餐引流款限购迁移：现有线上商品补每单限购1套（后台可改/取消）
     for (const p of db.products || []) {
       if (p.name === '尝鲜套餐' && p.maxPerOrder === undefined) p.maxPerOrder = 1;
@@ -74,6 +85,7 @@ function loadDb() {
       orders: [],
       nextOrderNo: 1001,
       costSeededV1: true, // seed 已带已知成本价
+      wholePackCountRemovedV1: true, // seed 整箱规格已无具体数量
     };
     saveDb();
   }
