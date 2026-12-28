@@ -196,6 +196,26 @@
   .promo .first-badge{display:inline-block;background:#ea580c;color:#fff;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;margin-bottom:7px}
   .promo .promo-cta{display:inline-block;background:#ea580c;color:#fff;font-weight:700;font-size:13px;padding:8px 16px;border-radius:999px;margin-top:9px}
   @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+
+  /* 客服 FAQ 浮窗 */
+  .faq-btn{position:fixed;right:16px;bottom:96px;z-index:46;background:#ea580c;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(234,88,12,.35)}
+  .faq-panel{position:fixed;right:16px;bottom:152px;z-index:45;width:min(360px,calc(100vw - 24px));max-height:min(68vh,580px);background:#fff;border-radius:18px;box-shadow:0 12px 36px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden}
+  .faq-panel.open{display:flex}
+  .faq-head{background:#0f766e;color:#fff;padding:13px 16px;display:flex;align-items:center;justify-content:space-between}
+  .faq-head b{font-size:15px}
+  .faq-head small{display:block;font-size:11.5px;opacity:.9;margin-top:2px}
+  .faq-head button{background:none;border:0;color:#fff;font-size:19px;cursor:pointer;line-height:1}
+  .faq-body{overflow-y:auto;padding:14px;background:#f4f6f5}
+  .faq-msg{max-width:88%;padding:9px 12px;border-radius:14px;font-size:13px;line-height:1.7;margin-bottom:9px;white-space:pre-line;word-break:break-word}
+  .faq-msg.bot{background:#fff;border:1px solid #e5e7eb;border-bottom-left-radius:4px}
+  .faq-msg.me{background:#0f766e;color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+  .faq-qs{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 12px}
+  .faq-qs button{border:1px solid #99d5cc;background:#ecfdf5;color:#065f46;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer}
+  .faq-qs button:active{background:#d1fae5}
+  .faq-wechat{border-top:1px solid #e5e7eb;padding:12px 16px;text-align:center;background:#fff}
+  .faq-wechat p{font-size:12.5px;color:#4b5563;line-height:1.7}
+  .faq-wechat img{width:150px;max-width:60%;border-radius:12px;margin:8px auto 2px;display:block;background:#fff}
+  @media(max-width:640px){.faq-btn{right:12px;bottom:92px;padding:11px 16px}.faq-panel{right:12px;bottom:146px}}
 </style>
 </head>
 <body>
@@ -260,6 +280,18 @@
   <button class="btn" id="checkoutBtn">去结算</button>
 </div>
 <div class="toast" id="toast"></div>
+<button class="faq-btn" id="faqBtn" style="display:none" aria-expanded="false" onclick="toggleFaq()">💬 客服</button>
+<div class="faq-panel" id="faqPanel" role="dialog" aria-label="客服常见问题">
+  <div class="faq-head"><div><b>客服小助手</b><small>常见问题点一下就有答案</small></div>
+  <button aria-label="关闭客服" onclick="toggleFaq(false)">×</button></div>
+  <div class="faq-body" id="faqBody">
+    <div class="faq-msg bot">您好，我是小店客服小助手 👋 下单、配送、付款的问题点下面就能看；没解决的，再加店主微信问真人。</div>
+    <div class="faq-qs" id="faqQs"></div>
+    <div id="faqChat"></div>
+  </div>
+  <div class="faq-wechat" id="faqWechat"></div>
+</div>
+
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -347,6 +379,7 @@ async function loadShop() {
   document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
   $('#hotKw').innerHTML = ['鸭掌','牛肉饼干','棉柔巾','洗衣液','芝士夹心','海盐苏打','整箱原装'].map((k) => `<button onclick="hotSearch('${k}')">${k}</button>`).join(' ');
   const wf = $('#wechatFooter'); if (wf) wf.innerHTML = wechatQrHtml();
+  renderFaq();
   renderHome(); renderProducts(); refreshReorderBtn();
 }
 function renderHome() {
@@ -1010,6 +1043,68 @@ window.saveSettings = async () => {
     toast('设置已保存，顾客端立即同步'); reloadAdmin();
   } catch (e) { toast(e.message); }
 };
+
+
+// ---------- 客服 FAQ 浮窗（顾客端，答案随后台设置走） ----------
+function faqList() {
+  const s = (shop && shop.settings) || {};
+  const min = s.minOrder ?? 19.9, free = s.freeDeliveryOver ?? 39, fee = s.deliveryFee ?? 5;
+  const area = s.area || '舜泰广场周边 2-3 公里';
+  const pickup = s.pickupLocation || '下单后店主微信确认具体自提点';
+  const mins = s.unpaidCancelMinutes || 30;
+  return [
+    ['多久能送达？配送范围和时段？',
+     `我们不是现货秒发：您付款后店主核对到账，再极速采购分装，当天送达。\n配送范围：${area}。\n可选时段：尽快送达 / 下午茶 15:00-16:00（写字楼推荐）/ 今晚 18:00-19:00、19:00-20:00、20:00-21:00。\n极速达、天气、晚高峰等原因可能延迟，店主会微信通知，请留意手机。`],
+    ['怎么付款？',
+     `提交订单后，用微信扫下单成功页的经营收款码付款，备注您的订单号。\n请在 ${mins} 分钟内付款，超时未付款订单会自动取消。店主核对到账后才开始采购，所以备注订单号很重要哦。`],
+    ['起订和免配送费规则？',
+     `配送和自提都是 ¥${min} 起订。\n配送满 ¥${free} 免配送费，不满收配送费 ¥${fee}；自提不收配送费。购物车里会提示还差多少凑满。`],
+    ['自提在哪？',
+     `自提地点：${pickup}。\n下单时选「到店自提」并选好自提时间（¥${min} 起订），到店报订单号取货即可。`],
+    ['能退吗？能取消吗？',
+     `小本生意，非质量问题不退不换；确认采购后订单不可取消，请确认好再下单付款。\n如果收到有破损、变质等质量问题，拍照联系店主，会给您处理。`],
+    ['缺货怎么办？',
+     `采购时如果商品缺货，店主会微信联系您，可以换同价商品，或者全额退款，不会让您白等。`],
+    ['是山姆官方店吗？',
+     `不是哦。本店是个人代购分装服务，与山姆会员店无隶属关系。\n商品是您下单后店主去山姆极速采购的，只拆外包装，只卖独立密封小包。`],
+    ['怎么查订单进度？',
+     `点页面右上角「查订单」，输入下单手机号 + 订单号，就能看到待付款 / 采购中 / 配送中 / 已完成，不用等店主回复。`],
+    ['整箱原装是什么？',
+     `部分商品除了分装小包，还可选整箱/整包原装：原包装未拆，整包采购送达，适合吃着好吃想囤货的。\n分装小包是独立密封的，按包买不浪费。页面上方可以筛选「只看整箱原装」。`],
+  ];
+}
+function renderFaq() {
+  const btn = $('#faqBtn'); if (!btn) return;
+  if (location.pathname === '/admin') { btn.style.display = 'none'; return; }
+  btn.style.display = '';
+  const list = faqList();
+  $('#faqQs').innerHTML = list.map((f, i) => `<button onclick="askFaq(${i})">${esc(f[0])}</button>`).join('');
+  const qr = shop && shop.settings && shop.settings.wechatQr;
+  $('#faqWechat').innerHTML = qr
+    ? `<p><b>还没解决？加店主微信问真人</b><br>订单问题、进群福利都在微信里聊</p><img src="${esc(qr)}" alt="店主微信二维码"><p>长按识别或扫码添加</p>`
+    : `<p><b>还没解决？</b>店主微信入口即将上线，<br>先看上面常见问题，或下单备注里留言。</p>`;
+}
+window.toggleFaq = (force) => {
+  const panel = $('#faqPanel'), btn = $('#faqBtn');
+  const open = typeof force === 'boolean' ? force : !panel.classList.contains('open');
+  panel.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? '✕ 关闭' : '💬 客服';
+  if (open) { const b = $('#faqBody'); b.scrollTop = b.scrollHeight; }
+};
+window.askFaq = (i) => {
+  const [q, a] = faqList()[i];
+  const chat = $('#faqChat');
+  const me = document.createElement('div'); me.className = 'faq-msg me'; me.textContent = q;
+  const bot = document.createElement('div'); bot.className = 'faq-msg bot'; bot.textContent = a;
+  chat.append(me, bot);
+  const b = $('#faqBody'); b.scrollTop = b.scrollHeight;
+};
+document.addEventListener('click', (e) => {
+  const panel = $('#faqPanel');
+  if (panel && panel.classList.contains('open') && !panel.contains(e.target) && e.target.id !== 'faqBtn') toggleFaq(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleFaq(false); });
 
 loadShop().then(() => { if (isAdminPage) initAdmin(); });
 </script>
