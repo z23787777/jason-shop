@@ -26,6 +26,20 @@ function loadDb() {
     // 兼容旧数据：补齐后来新增的设置项
     db.settings = { ...seed.settings, ...db.settings };
     if (typeof db.settings.wechatQr !== 'string') db.settings.wechatQr = '';
+    if (typeof db.settings.pickupLocation !== 'string' || !db.settings.pickupLocation) {
+      db.settings.pickupLocation = seed.settings.pickupLocation;
+    }
+    if (!isValidWebhookUrl(db.settings.orderWebhookUrl)) db.settings.orderWebhookUrl = '';
+    if (typeof db.settings.notice === 'string') {
+      // 自提改为与配送同一门槛：旧公告里的“自提不限金额”迁移为起订文案
+      db.settings.notice = db.settings.notice
+        .replace(/自提免费不限金额/g, `自提¥${db.settings.minOrder}起订`)
+        .replace(/自提不限金额/g, `自提¥${db.settings.minOrder}起订`)
+        .replace(/自提（不限金额）/g, `自提（¥${db.settings.minOrder}起订）`);
+      if (!db.settings.notice.includes('起订')) {
+        db.settings.notice += `配送与自提均¥${db.settings.minOrder}起订。`;
+      }
+    }
     db.settings.unpaidCancelMinutes = normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes);
     if (typeof db.settings.notice === 'string' && !db.settings.notice.includes('非质量问题不退不换')) {
       db.settings.notice += '小本生意，非质量问题不退不换。';
@@ -113,6 +127,32 @@ const round2 = (n) => Math.round(n * 100) / 100;
 function normalizeUnpaidMinutes(v) {
   const n = Math.round(Number(v));
   return Number.isFinite(n) && n >= 1 && n <= 1440 ? n : 30;
+}
+// 新订单 webhook（企业微信/钉钉机器人）：只允许 https，空字符串表示不推送
+function isValidWebhookUrl(v) {
+  if (typeof v !== 'string') return false;
+  if (!v) return true;
+  if (v.length > 500) return false;
+  try { const u = new URL(v); return u.protocol === 'https:' && !!u.hostname; }
+  catch { return false; }
+}
+// 新订单待付款时推送到店主机器人；异步发送不阻塞下单，失败只记日志
+function notifyNewOrder(order) {
+  const url = db.settings.orderWebhookUrl;
+  if (!url || !isValidWebhookUrl(url)) return;
+  const content = `【Jason精选小店】新订单待付款 #${order.orderNo}\n` +
+    `金额：¥${order.total.toFixed(2)}（${order.fulfillment === 'pickup' ? '自提' : '配送'}）\n` +
+    `顾客：${order.name} ${order.phone}\n` +
+    `商品：${order.items.map((i) => `${i.name}（${i.spec}）×${i.qty}`).join('、')}\n` +
+    '请核对微信到账后在后台确认采购；超时未付款订单自动取消。';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msgtype: 'text', text: { content } }), signal: ctrl.signal,
+  }).then((r) => { if (!r.ok) console.error('新订单 webhook 推送失败，HTTP', r.status); })
+    .catch((e) => console.error('新订单 webhook 推送失败：', e.message))
+    .finally(() => clearTimeout(timer));
 }
 const unpaidDeadline = (o) => new Date(o.createdAt).getTime() +
   normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes) * 60 * 1000;
@@ -220,8 +260,9 @@ async function handleApi(req, res, url) {
 
   // 顾客端：商品与设置
   if (pathname === '/api/shop' && method === 'GET') {
+    const { orderWebhookUrl, ...publicSettings } = db.settings; // webhook 地址含密钥，不下发顾客端
     return sendJson(res, 200, {
-      settings: db.settings,
+      settings: publicSettings,
       products: db.products.filter((p) => p.onShelf).map(withImages),
     });
   }
@@ -267,8 +308,10 @@ async function handleApi(req, res, url) {
     }
     subtotal = round2(subtotal);
     const s = db.settings;
-    if (!isPickup && subtotal < s.minOrder) {
-      return sendJson(res, 400, { error: `配送¥${s.minOrder}起送，还差¥${round2(s.minOrder - subtotal)}` });
+    if (subtotal < s.minOrder) {
+      return sendJson(res, 400, { error: isPickup
+        ? `自提¥${s.minOrder}起订，还差¥${round2(s.minOrder - subtotal)}`
+        : `配送¥${s.minOrder}起送，还差¥${round2(s.minOrder - subtotal)}` });
     }
     const deliveryFee = isPickup || subtotal >= s.freeDeliveryOver ? 0 : s.deliveryFee;
     // 防重复下单（双击/网络重试）：前端带 clientOrderId 时按手机号+该ID幂等；
@@ -296,6 +339,7 @@ async function handleApi(req, res, url) {
     };
     db.orders.unshift(order);
     saveDb();
+    notifyNewOrder(order);
     return sendJson(res, 201, { order });
   }
 
@@ -468,6 +512,16 @@ async function handleApi(req, res, url) {
       const body = await readBody(req);
       for (const k of ['shopName', 'area', 'notice']) {
         if (typeof body[k] === 'string') db.settings[k] = body[k].slice(0, k === 'notice' ? 500 : 60);
+      }
+      if (typeof body.pickupLocation === 'string') {
+        db.settings.pickupLocation = body.pickupLocation.trim().slice(0, 120);
+      }
+      if (body.orderWebhookUrl !== undefined) {
+        const hook = typeof body.orderWebhookUrl === 'string' ? body.orderWebhookUrl.trim() : null;
+        if (hook === null || !isValidWebhookUrl(hook)) {
+          return sendJson(res, 400, { error: '新订单提醒 webhook 必须是 https 地址（企业微信/钉钉机器人），或留空不推送' });
+        }
+        db.settings.orderWebhookUrl = hook;
       }
       // 店主微信二维码：只接受后台上传的图片路径或空（清除），空时顾客端不显示
       if (body.wechatQr === '' || (typeof body.wechatQr === 'string' && /^\/uploads\/[\w.-]+$/.test(body.wechatQr))) {
