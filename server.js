@@ -23,6 +23,9 @@ let db;
 function loadDb() {
   if (fs.existsSync(DB_FILE)) {
     db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    // 兼容旧数据：补齐后来新增的设置项
+    db.settings = { ...seed.settings, ...db.settings };
+    if (typeof db.settings.wechatQr !== 'string') db.settings.wechatQr = '';
   } else {
     db = {
       settings: { ...seed.settings },
@@ -56,6 +59,20 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('error', reject);
 });
 const round2 = (n) => Math.round(n * 100) / 100;
+// 上海时区日期（YYYY-MM-DD），用于“今日订单”统计
+const shanghaiDate = (d) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(d);
+// 订单查询限流：同一 IP 每分钟最多 20 次，防枚举订单号
+const lookupHits = new Map();
+function lookupThrottled(req) {
+  const ip = req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const hits = (lookupHits.get(ip) || []).filter((t) => now - t < 60 * 1000);
+  hits.push(now);
+  lookupHits.set(ip, hits);
+  return hits.length > 20;
+}
 
 // 店主登录令牌（HMAC 签名，12 小时有效）
 function makeToken() {
@@ -143,6 +160,22 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { order });
   }
 
+  // 顾客端：订单进度查询（手机号 + 订单号双验证，只返回进度必需信息，不返回姓名/地址）
+  if (pathname === '/api/orders/lookup' && method === 'POST') {
+    if (lookupThrottled(req)) return sendJson(res, 429, { error: '查询太频繁，请稍后再试' });
+    const body = await readBody(req);
+    const phone = String(body.phone || '').trim();
+    const orderNo = parseInt(String(body.orderNo || '').replace(/^#/, '').trim(), 10);
+    if (!phone || !orderNo) return sendJson(res, 400, { error: '请填写下单手机号和订单号' });
+    const o = db.orders.find((x) => x.orderNo === orderNo && String(x.phone).trim() === phone);
+    if (!o) return sendJson(res, 404, { error: '没查到这笔订单，请核对手机号和订单号' });
+    return sendJson(res, 200, { order: {
+      orderNo: o.orderNo, status: o.status, createdAt: o.createdAt,
+      fulfillment: o.fulfillment, note: o.note || '',
+      items: o.items, subtotal: o.subtotal, deliveryFee: o.deliveryFee, total: o.total,
+    } });
+  }
+
   // 店主登录
   if (pathname === '/api/admin/login' && method === 'POST') {
     const { password } = await readBody(req);
@@ -169,6 +202,38 @@ async function handleApi(req, res, url) {
         settings: db.settings,
         products: db.products.map((p) => ({ ...p, imageUrl: productImageUrl(p) })),
         orders: db.orders,
+      });
+    }
+    // 数据看板：今日订单/营业额/客单价 + 爆款排行（已取消订单不计入营业额与排行）
+    if (pathname === '/api/admin/stats' && method === 'GET') {
+      const today = shanghaiDate(new Date());
+      const valid = db.orders.filter((o) => o.status !== 'cancelled');
+      const todayOrders = valid.filter((o) => shanghaiDate(new Date(o.createdAt)) === today);
+      const sum = (list) => round2(list.reduce((n, o) => n + o.total, 0));
+      const rank = (list) => {
+        const map = new Map();
+        for (const o of list) for (const it of o.items) {
+          const cur = map.get(it.name) || { name: it.name, qty: 0, revenue: 0, orders: 0 };
+          cur.qty += it.qty; cur.revenue = round2(cur.revenue + it.price * it.qty); cur.orders += 1;
+          map.set(it.name, cur);
+        }
+        return [...map.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 10);
+      };
+      const statusCounts = {};
+      for (const o of db.orders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+      return sendJson(res, 200, {
+        date: today,
+        today: {
+          orders: todayOrders.length, revenue: sum(todayOrders),
+          aov: todayOrders.length ? round2(sum(todayOrders) / todayOrders.length) : 0,
+        },
+        total: {
+          orders: valid.length, revenue: sum(valid),
+          aov: valid.length ? round2(sum(valid) / valid.length) : 0,
+        },
+        statusCounts,
+        bestsellers: rank(valid),
+        todayBestsellers: rank(todayOrders),
       });
     }
     // 采购清单：汇总待处理订单（pending+confirmed）要采购的商品
@@ -232,6 +297,10 @@ async function handleApi(req, res, url) {
     if (pathname === '/api/admin/settings' && method === 'PUT') {
       const body = await readBody(req);
       for (const k of ['shopName', 'area', 'notice']) if (typeof body[k] === 'string') db.settings[k] = body[k];
+      // 店主微信二维码：只接受后台上传的图片路径或空（清除），空时顾客端不显示
+      if (body.wechatQr === '' || (typeof body.wechatQr === 'string' && body.wechatQr.startsWith('/uploads/'))) {
+        db.settings.wechatQr = body.wechatQr;
+      }
       for (const k of ['minOrder', 'freeDeliveryOver', 'deliveryFee']) {
         if (body[k] !== undefined && !isNaN(Number(body[k]))) db.settings[k] = Number(body[k]);
       }
