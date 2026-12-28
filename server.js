@@ -26,6 +26,7 @@ function loadDb() {
     // 兼容旧数据：补齐后来新增的设置项
     db.settings = { ...seed.settings, ...db.settings };
     if (typeof db.settings.wechatQr !== 'string') db.settings.wechatQr = '';
+    db.settings.unpaidCancelMinutes = normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes);
     if (typeof db.settings.notice === 'string' && !db.settings.notice.includes('非质量问题不退不换')) {
       db.settings.notice += '小本生意，非质量问题不退不换。';
     }
@@ -108,6 +109,27 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('error', reject);
 });
 const round2 = (n) => Math.round(n * 100) / 100;
+// 待付款自动取消时长（分钟）：默认 30，后台可改（1-1440）；函数声明会被提升，loadDb 可直接调用
+function normalizeUnpaidMinutes(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 1440 ? n : 30;
+}
+const unpaidDeadline = (o) => new Date(o.createdAt).getTime() +
+  normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes) * 60 * 1000;
+// 懒检查：每次 API 请求时顺手把超时未付款订单自动取消（无需定时任务）
+function expireUnpaidOrders() {
+  const now = Date.now();
+  let changed = false;
+  for (const o of db.orders || []) {
+    if (o.status === 'unpaid' && now >= unpaidDeadline(o)) {
+      o.status = 'cancelled';
+      o.cancelledAt = new Date(now).toISOString();
+      o.cancelReason = '超时未付款，系统自动取消';
+      changed = true;
+    }
+  }
+  if (changed) saveDb();
+}
 // 上海时区日期（YYYY-MM-DD），用于“今日订单”统计
 const shanghaiDate = (d) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -194,6 +216,7 @@ const withImages = (p) => ({ ...p, images: normalizeImages(p.images, p.image),
 async function handleApi(req, res, url) {
   const { pathname } = url;
   const method = req.method;
+  expireUnpaidOrders(); // 懒检查：超时未付款自动取消
 
   // 顾客端：商品与设置
   if (pathname === '/api/shop' && method === 'GET') {
@@ -254,7 +277,7 @@ async function handleApi(req, res, url) {
       ? body.clientOrderId.slice(0, 64) : '';
     const total = round2(subtotal + deliveryFee);
     const itemsKey = JSON.stringify(orderItems.map((x) => [x.productId, x.spec, x.qty]).sort());
-    const existing = db.orders.find((o) => o.phone === phone && o.status === 'pending' && (
+    const existing = db.orders.find((o) => o.phone === phone && ['unpaid', 'pending'].includes(o.status) && (
       (clientOrderId && o.clientOrderId === clientOrderId) ||
       (!clientOrderId && Date.now() - new Date(o.createdAt).getTime() < 30 * 1000 &&
         o.total === total && o.fulfillment === (isPickup ? 'pickup' : 'delivery') &&
@@ -267,7 +290,9 @@ async function handleApi(req, res, url) {
       createdAt: new Date().toISOString(),
       name, phone, address: isPickup ? '' : address, fulfillment: isPickup ? 'pickup' : 'delivery',
       note, items: orderItems, subtotal, deliveryFee, clientOrderId,
-      total, status: 'pending', // pending/confirmed/delivering/done/cancelled
+      total, status: 'unpaid', // unpaid待付款/pending待确认(旧)/confirmed采购中/delivering配送中/done已完成/cancelled已取消
+      paymentDeadlineAt: new Date(Date.now() +
+        normalizeUnpaidMinutes(s.unpaidCancelMinutes) * 60 * 1000).toISOString(),
     };
     db.orders.unshift(order);
     saveDb();
@@ -287,6 +312,11 @@ async function handleApi(req, res, url) {
       orderNo: o.orderNo, status: o.status, createdAt: o.createdAt,
       fulfillment: o.fulfillment, note: o.note || '',
       items: o.items, subtotal: o.subtotal, deliveryFee: o.deliveryFee, total: o.total,
+      // 待付款时给顾客看付款截止/倒计时；cancelReason 说明是否超时自动取消
+      paymentDeadlineAt: o.status === 'unpaid' ? new Date(unpaidDeadline(o)).toISOString() : (o.paymentDeadlineAt || null),
+      unpaidCancelMinutes: normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes),
+      cancelReason: o.cancelReason || '',
+      serverNow: new Date().toISOString(),
     } });
   }
 
@@ -326,10 +356,10 @@ async function handleApi(req, res, url) {
         orders: db.orders,
       });
     }
-    // 数据看板：今日订单/营业额/客单价 + 爆款排行（已取消订单不计入营业额与排行）
+    // 数据看板：今日订单/营业额/客单价 + 爆款排行（待付款/已取消不计入营业额与排行）
     if (pathname === '/api/admin/stats' && method === 'GET') {
       const today = shanghaiDate(new Date());
-      const valid = db.orders.filter((o) => o.status !== 'cancelled');
+      const valid = db.orders.filter((o) => !['unpaid', 'cancelled'].includes(o.status));
       const todayOrders = valid.filter((o) => shanghaiDate(new Date(o.createdAt)) === today);
       const sum = (list) => round2(list.reduce((n, o) => n + o.total, 0));
       const rank = (list) => {
@@ -358,10 +388,10 @@ async function handleApi(req, res, url) {
         todayBestsellers: rank(todayOrders),
       });
     }
-    // 采购清单：汇总待处理订单（pending+confirmed）要采购的商品
+    // 采购清单：只汇总已核对到账、采购中的订单（待付款/待确认未付款不采购）
     if (pathname === '/api/admin/purchase-list' && method === 'GET') {
       const map = new Map();
-      for (const o of db.orders.filter((x) => ['pending', 'confirmed'].includes(x.status))) {
+      for (const o of db.orders.filter((x) => x.status === 'confirmed')) {
         for (const it of o.items) {
           const k = it.name + '|' + it.spec;
           map.set(k, (map.get(k) || 0) + it.qty);
@@ -373,11 +403,22 @@ async function handleApi(req, res, url) {
     const orderMatch = pathname.match(/^\/api\/admin\/orders\/([\w-]+)$/);
     if (orderMatch && method === 'PATCH') {
       const { status } = await readBody(req);
-      if (!['pending', 'confirmed', 'delivering', 'done', 'cancelled'].includes(status)) {
+      if (!['unpaid', 'pending', 'confirmed', 'delivering', 'done', 'cancelled'].includes(status)) {
         return sendJson(res, 400, { error: '状态不合法' });
       }
       const o = db.orders.find((x) => x.id === orderMatch[1]);
       if (!o) return sendJson(res, 404, { error: '订单不存在' });
+      // 未付款（待付款/旧待确认）不能直接配送/完成：必须先核对到账转采购中，或取消
+      if (['unpaid', 'pending'].includes(o.status) && !['confirmed', 'cancelled', o.status].includes(status)) {
+        return sendJson(res, 400, { error: '未付款订单请先核对到账确认采购，或取消订单' });
+      }
+      if (status === 'confirmed' && ['unpaid', 'pending'].includes(o.status)) {
+        o.paidAt = new Date().toISOString(); // 店主核对到账时间
+      }
+      if (status === 'cancelled' && o.status !== 'cancelled') {
+        o.cancelledAt = new Date().toISOString();
+        if (!o.cancelReason) o.cancelReason = '店主取消';
+      }
       o.status = status; saveDb();
       return sendJson(res, 200, { order: o });
     }
@@ -436,6 +477,10 @@ async function handleApi(req, res, url) {
         if (body[k] !== undefined && Number(body[k]) >= 0 && Number(body[k]) <= 100000) {
           db.settings[k] = Number(body[k]);
         }
+      }
+      if (body.unpaidCancelMinutes !== undefined) {
+        const n = Math.round(Number(body.unpaidCancelMinutes));
+        if (Number.isFinite(n) && n >= 1 && n <= 1440) db.settings.unpaidCancelMinutes = n;
       }
       saveDb();
       return sendJson(res, 200, { settings: db.settings });
