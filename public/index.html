@@ -246,6 +246,8 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const money = (n) => '¥' + Number(n).toFixed(2).replace(/\.00$/, '');
+// HTML 转义：所有用户/后台填入的文本拼进页面前必须转义，防 XSS
+const esc = (v) => String(v ?? '').replace(/[<>&"']/g, (c) => ({ '<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;' }[c]));
 let shop = null, cart = [], activeCat = '全部', keyword = '', selectedSpec = {}, sortMode = 'rec', packFilter = 'all';
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2200); }
@@ -271,7 +273,7 @@ function wechatQrHtml() {
   if (!qr) return '';
   return `<div class="wechat-box"><h3>加店主微信进群</h3>
     <p>每周福利 / 新品优先通知，拼单、团购消息群里先发。</p>
-    <img src="${qr}" alt="店主微信二维码"><p>长按识别或扫码添加</p></div>`;
+    <img src="${esc(qr)}" alt="店主微信二维码"><p>长按识别或扫码添加</p></div>`;
 }
 
 // ---------- 顾客端 ----------
@@ -280,17 +282,17 @@ async function loadShop() {
   const s = shop.settings;
   $('#shopName').textContent = s.shopName;
   document.title = s.shopName;
-  $('#shopSub').textContent = `${s.area} · ¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`;
+  $('#shopSub').textContent = `${esc(s.area)} · ¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`;
   $('#bannerChips').innerHTML = [`¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`, '自提不限金额', s.area, '下单后极速采购 · 当天送达']
-    .map((c) => `<span class="chip">${c}</span>`).join('');
+    .map((c) => `<span class="chip">${esc(c)}</span>`).join('');
   $('#notice').textContent = s.notice;
   $('#step1').textContent = `按包选规格，配送¥${s.minOrder}起送`;
   $('#step3').textContent = `极速采购分装，满¥${s.freeDeliveryOver}免配送费`;
   const present = new Set(shop.products.map(displayCat));
   const cats = ['全部', ...CAT_ORDER.filter((c) => present.has(c)), ...[...present].filter((c) => !CAT_ORDER.includes(c))];
-  $('#cats').innerHTML = cats.map((c) => `<button class="cat ${c === activeCat ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
+  $('#cats').innerHTML = cats.map((c) => `<button class="cat ${c === activeCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
   const icons = { '全部':'🛒','饼干糕点':'🍪','卤味肉类':'🍗','坚果果干':'🥜','糖果':'🍬','尝鲜套餐':'🎁','洗护用品':'🧴','卫生纸品':'🧻','厨房日用':'🍳','日用纸品':'🧻','洗护清洁':'🧴','家居日用':'🏠','自有品牌':'⭐' };
-  $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${c}"><span class="ico">${icons[c] || '🛍️'}</span>${c}</button>`).join('');
+  $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${esc(c)}"><span class="ico">${icons[c] || '🛍️'}</span>${esc(c)}</button>`).join('');
   document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
   $('#hotKw').innerHTML = ['鸭掌','牛肉饼干','棉柔巾','洗衣液','芝士夹心','海盐苏打','整箱原装'].map((k) => `<button onclick="hotSearch('${k}')">${k}</button>`).join(' ');
   const wf = $('#wechatFooter'); if (wf) wf.innerHTML = wechatQrHtml();
@@ -300,15 +302,15 @@ function renderHome() {
   const hot = shop.products.filter((p) => /TOP|热销|热榜/.test(p.tag || ''));
   const list = (hot.length >= 4 ? hot : [...hot, ...shop.products.filter((p) => !hot.includes(p))]).slice(0, 10);
   $('#hotScroll').innerHTML = list.map((p) => `<div class="hot-card" onclick="openDetail('${p.id}')">
-    <img src="${p.imageUrl}" alt="${p.name}"><div class="hb">${p.tag ? `<span class="badge hot">${p.tag}</span>` : ''}
-    <b>${p.name}</b><span class="hp">${money(p.specs[0].price)}</span> <small>/ ${p.specs[0].label} 起</small></div></div>`).join('');
+    <img src="${esc(p.imageUrl)}" alt="${esc(p.name)}"><div class="hb">${p.tag ? `<span class="badge hot">${esc(p.tag)}</span>` : ''}
+    <b>${esc(p.name)}</b><span class="hp">${money(p.specs[0].price)}</span> <small>/ ${p.specs[0].label} 起</small></div></div>`).join('');
   const promo = shop.products.find((p) => /尝鲜/.test(p.name)) || shop.products.find((p) => /组合|全家福/.test(p.name));
   const s = shop.settings;
   $('#promoSlot').innerHTML = promo ? `<div class="promo" onclick="openDetail('${promo.id}')">
-    <img src="${promo.imageUrl}" alt="${promo.name}"><div>
+    <img src="${esc(promo.imageUrl)}" alt="${esc(promo.name)}"><div>
     <span class="first-badge">首单推荐 · 第一次买先尝这个</span>
-    <h3>${promo.name}，一次尝遍爆款</h3><p>${promo.desc} 不用囤整箱，好吃再回购分装或整箱原装。配送¥${s.minOrder}起送、满¥${s.freeDeliveryOver}免配送费，可加几小包凑单；自提不限金额。</p>
-    <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${promo.specs[0].label}</small></div>
+    <h3>${esc(promo.name)}，一次尝遍爆款</h3><p>${esc(promo.desc)} 不用囤整箱，好吃再回购分装或整箱原装。配送¥${s.minOrder}起送、满¥${s.freeDeliveryOver}免配送费，可加几小包凑单；自提不限金额。</p>
+    <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${esc(promo.specs[0].label)}</small></div>
     <span class="promo-cta">点开看看 · 立即尝鲜</span>
     </div></div>` : '';
 }
@@ -322,7 +324,7 @@ function refPrice(p, si) {
 }
 function badges(p) {
   const list = [];
-  if (p.tag) list.push(`<span class="badge ${/TOP|热榜|热销/.test(p.tag) ? 'hot' : /组合|全家福|推荐/.test(p.tag) ? 'combo' : ''}">${p.tag}</span>`);
+  if (p.tag) list.push(`<span class="badge ${/TOP|热榜|热销/.test(p.tag) ? 'hot' : /组合|全家福|推荐/.test(p.tag) ? 'combo' : ''}">${esc(p.tag)}</span>`);
   if (/独立/.test(p.desc) || p.specs.some((x) => x.label.includes('小包'))) list.push('<span class="badge green">独立小包</span>');
   if (p.specs.some((x) => /原装/.test(x.label))) list.push('<span class="badge combo">整箱原装可选</span>');
   list.push('<span class="badge green">当天送</span>');
@@ -350,16 +352,16 @@ function renderProducts() {
     const wholeSpec = p.specs.find((x) => isWhole(x.label));
     const n = packCount(p.specs[si].label);
     return `<div class="card">
-      <img src="${p.imageUrl}" alt="${p.name}" onclick="openDetail('${p.id}')">
+      <img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" onclick="openDetail('${p.id}')">
       <div class="body">
         ${badges(p)}
-        <h3 onclick="openDetail('${p.id}')">${p.name}</h3>
+        <h3 onclick="openDetail('${p.id}')">${esc(p.name)}</h3>
         <div class="title-sub">${displayCat(p)} · ${hasSplit(p) ? '独立小包分装' : ''}${hasSplit(p) && hasWhole(p) ? ' / ' : ''}${hasWhole(p) ? '整箱原装未拆' : ''} · 当天送</div>
-        <div class="desc">${p.desc}</div>
+        <div class="desc">${esc(p.desc)}</div>
         <div class="specs">${p.specs.map((s, i) =>
-          `<button class="spec ${/原装/.test(s.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${s.label} <b>${money(s.price)}</b></button>`).join('')}
+          `<button class="spec ${/原装/.test(s.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i})">${esc(s.label)} <b>${money(s.price)}</b></button>`).join('')}
         </div>
-        <div class="foot"><span><span class="price">${money(p.specs[si].price)}<small> / ${p.specs[si].label}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
+        <div class="foot"><span><span class="price">${money(p.specs[si].price)}<small> / ${esc(p.specs[si].label)}</small>${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}</span>
         <div class="anchor">${n > 1 && !isWhole(p.specs[si].label) ? `约${money(p.specs[si].price / n)}/小包` : ''}${wholeSpec && !isWhole(p.specs[si].label) ? `${n > 1 ? ' · ' : ''}整箱原装 <b>${money(wholeSpec.price)}</b>` : ''}${isWhole(p.specs[si].label) ? '原包装未拆 · 整包采购' : ''}</div></span>
         <button class="btn small" onclick="addCart('${p.id}')">加入购物车</button></div>
       </div></div>`;
@@ -374,15 +376,15 @@ window.openDetail = (id) => {
   const ref = refPrice(p, si);
   const s = shop.settings;
   $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button>
-    <img class="detail-img" src="${p.imageUrl}" alt="${p.name}">
-    <div class="detail-price">${money(p.specs[si].price)}${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}<small style="font-size:12px;color:#6b7280;font-weight:400"> / ${p.specs[si].label}</small></div>
+    <img class="detail-img" src="${esc(p.imageUrl)}" alt="${esc(p.name)}">
+    <div class="detail-price">${money(p.specs[si].price)}${ref ? `<span class="ref-price" title="按单包价合计">${money(ref)}</span>` : ''}<small style="font-size:12px;color:#6b7280;font-weight:400"> / ${esc(p.specs[si].label)}</small></div>
     ${badges(p)}
-    <h2 style="margin:4px 0 6px">${p.name}</h2>
-    <p style="font-size:13.5px;color:#4b5563;line-height:1.7">${p.desc}</p>
-    <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${s.area}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
+    <h2 style="margin:4px 0 6px">${esc(p.name)}</h2>
+    <p style="font-size:13.5px;color:#4b5563;line-height:1.7">${esc(p.desc)}</p>
+    <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${esc(s.area)}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消</div>
     <label>选择规格</label>
     <div class="specs">${p.specs.map((sp, i) =>
-      `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${sp.label} <b>${money(sp.price)}</b></button>`).join('')}</div>
+      `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${esc(sp.label)} <b>${money(sp.price)}</b></button>`).join('')}</div>
     <div class="qty-row"><span>数量</span><div class="qty"><button onclick="chgDetailQty('${p.id}',-1)">−</button><b id="detailQty">${detailQty}</b><button onclick="chgDetailQty('${p.id}',1)">+</button></div>
     <span style="color:#6b7280;font-size:12.5px">小计 <b id="detailSubtotal" style="color:#b91c1c">${money(p.specs[si].price * detailQty)}</b></span></div>
     <div class="detail-actions">
@@ -425,7 +427,7 @@ function recommendHtml(p) {
   const list = [...same, ...hot].slice(0, 4);
   if (!list.length) return '';
   return `<div class="addon-title" style="margin-top:20px">买了这个的人还买了</div><div class="rec-grid">${list.map((x) =>
-    `<div class="rec-card" onclick="openDetail('${x.id}')"><img src="${x.imageUrl}" alt="${x.name}"><b>${x.name}</b><span>${money(x.specs[0].price)}</span> <small style="color:#6b7280">/ ${x.specs[0].label}</small></div>`).join('')}</div>`;
+    `<div class="rec-card" onclick="openDetail('${x.id}')"><img src="${esc(x.imageUrl)}" alt="${esc(x.name)}"><b>${esc(x.name)}</b><span>${money(x.specs[0].price)}</span> <small style="color:#6b7280">/ ${esc(x.specs[0].label)}</small></div>`).join('')}</div>`;
 }
 function freeDeliveryHtml() {
   const s = shop.settings, sub = cartSubtotal();
@@ -447,7 +449,7 @@ function freeDeliveryHtml() {
     if (picks.length) addons = `<div class="addon-title">顺手凑单 · 一键加入</div>` + picks.map((c) =>
       `<div class="addon-item"><span>${c.p.name}（${c.label}）<b style="color:#b91c1c"> ${money(c.price)}</b></span><button class="btn small" onclick="addAddon('${c.p.id}',${c.i})">+ 加入</button></div>`).join('');
   }
-  return `<div class="free-progress ${done ? 'done' : ''}"><div class="fp-text">${text}</div><div class="fp-bar"><div class="fp-fill" style="width:${pct}%"></div></div>${addons}</div>`;
+  return `<div class="free-progress ${done ? 'done' : ''}"><div class="fp-text">${esc(text)}</div><div class="fp-bar"><div class="fp-fill" style="width:${pct}%"></div></div>${addons}</div>`;
 }
 window.addAddon = (id, si) => {
   const found = cart.find((c) => c.productId === id && c.specIndex === si);
@@ -493,7 +495,7 @@ function openCheckout() {
   const s = shop.settings, sub = cartSubtotal();
   const itemsHtml = cart.map((c, idx) => {
     const p = shop.products.find((x) => x.id === c.productId);
-    return `<div class="cart-item"><div><b>${p.name}</b><br><span style="color:#6b7280">${p.specs[c.specIndex].label} · ${money(p.specs[c.specIndex].price)}</span></div>
+    return `<div class="cart-item"><div><b>${esc(p.name)}</b><br><span style="color:#6b7280">${p.specs[c.specIndex].label} · ${money(p.specs[c.specIndex].price)}</span></div>
       <div class="qty"><button onclick="chgQty(${idx},-1)">−</button>${c.qty}<button onclick="chgQty(${idx},1)">+</button></div></div>`;
   }).join('');
   $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>确认订单</h2>
@@ -554,8 +556,8 @@ window.openLookup = () => {
   try { saved = JSON.parse(localStorage.getItem('jasonShopLastLookup') || '{}'); } catch {}
   $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>查订单进度</h2>
     <p style="font-size:13px;color:#6b7280;line-height:1.7">输入下单时填的手机号和订单号，就能看到采购/配送进度，不用等店主回复。</p>
-    <label>下单手机号</label><input id="lkPhone" inputmode="tel" placeholder="下单时填的手机号" value="${saved.phone || ''}">
-    <label>订单号</label><input id="lkNo" inputmode="numeric" placeholder="比如 1001" value="${saved.orderNo || ''}">
+    <label>下单手机号</label><input id="lkPhone" inputmode="tel" placeholder="下单时填的手机号" value="${esc(saved.phone || '')}">
+    <label>订单号</label><input id="lkNo" inputmode="numeric" placeholder="比如 1001" value="${esc(saved.orderNo || '')}">
     <button class="btn" style="width:100%;margin-top:16px;padding:13px" onclick="doLookup()">查询进度</button>
     <div id="lkResult"></div>`;
   $('#drawer').classList.add('open');
@@ -573,12 +575,12 @@ window.doLookup = async () => {
     const idx = { pending: 0, confirmed: 1, delivering: 2, done: 3 }[order.status];
     $('#lkResult').innerHTML = `
       <div class="hint ${order.status === 'cancelled' ? 'warn' : ''}" style="margin-top:16px">
-        <b>订单 #${order.orderNo} · ${label}</b><br>${desc}<br>
+        <b>订单 #${order.orderNo} · ${esc(label)}</b><br>${desc}<br>
         <span style="color:#6b7280">${new Date(order.createdAt).toLocaleString('zh-CN')} 下单 · ${pickup ? '自提' : '配送'}${order.note ? ' · ' + order.note : ''}</span>
       </div>
       ${order.status !== 'cancelled' ? `<div class="order-steps">${steps.map((t, i) =>
         `<div class="os ${i <= idx ? 'done' : ''}">${t}</div>`).join('')}</div>` : ''}
-      ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+      ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>
       ${wechatQrHtml()}`;
   } catch (e) { toast(e.message); }
@@ -599,7 +601,7 @@ window.submitOrder = async () => {
     $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
       <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
       请扫码付款，付款时备注订单号 #${order.orderNo}。店主核对到账后开始采购，订单不可取消。</div>
-      ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+      ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
       <div class="hint">查进度：点页面右上角「查订单」，输入下单手机号 + 订单号 #${order.orderNo}，随时看采购/配送状态。</div>
       ${wechatQrHtml()}`;
@@ -641,7 +643,7 @@ function renderAdmin() {
   $('#admin').innerHTML = `
     <div class="admin-tabs">
       ${[['orders', `订单管理${pending ? '（' + pending + '待确认）' : ''}`], ['stats', '数据看板'], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
-        .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${label}</button>`).join('')}
+        .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${esc(label)}</button>`).join('')}
       <span style="flex:1"></span><button class="btn ghost small" onclick="doLogout()">退出登录</button>
     </div><div id="adminBody"></div>`;
   ({ orders: renderOrders, stats: renderStats, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
@@ -650,8 +652,8 @@ function renderOrders() {
   $('#adminBody').innerHTML = adminData.orders.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
     ${adminData.orders.map((o) => `<tr>
       <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}</td>
-      <td>${o.name}<br>${o.phone}<br><span style="color:#6b7280">${o.address || ''}${o.note ? '<br>备注：' + o.note : ''}</span></td>
-      <td>${o.items.map((i) => `${i.name}（${i.spec}）×${i.qty}`).join('<br>')}</td>
+      <td>${esc(o.name)}<br>${esc(o.phone)}<br><span style="color:#6b7280">${esc(o.address || '')}${o.note ? '<br>备注：' + esc(o.note) : ''}</span></td>
+      <td>${o.items.map((i) => `${esc(i.name)}（${esc(i.spec)}）×${i.qty}`).join('<br>')}</td>
       <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
       <td><span class="status ${o.status}">${STATUS[o.status]}</span></td>
       <td>${Object.entries(STATUS).filter(([k]) => k !== o.status)
@@ -667,9 +669,9 @@ async function renderStats() {
   $('#adminBody').innerHTML = '<div class="form-card">正在统计…</div>';
   try {
     const st = await api('/api/admin/stats');
-    const rankTable = (title, list) => `<div class="form-card"><h3 style="margin-bottom:10px">${title}</h3>
+    const rankTable = (title, list) => `<div class="form-card"><h3 style="margin-bottom:10px">${esc(title)}</h3>
       ${list.length ? `<table><tr><th>#</th><th>商品</th><th>卖出份数</th><th>销售额</th></tr>
-        ${list.map((i, n) => `<tr><td>${n + 1}</td><td><b>${i.name}</b></td><td>${i.qty}</td><td>${money(i.revenue)}</td></tr>`).join('')}</table>`
+        ${list.map((i, n) => `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b></td><td>${i.qty}</td><td>${money(i.revenue)}</td></tr>`).join('')}</table>`
         : '<p style="color:#6b7280">暂无订单数据。</p>'}</div>`;
     $('#adminBody').innerHTML = `
       <div class="stat-grid">
@@ -688,7 +690,7 @@ async function renderStats() {
 async function renderPurchase() {
   const { list } = await api('/api/admin/purchase-list');
   $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（待确认+已确认订单汇总）</h3>
-    ${list.length ? list.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）</span><b>×${i.qty}</b></div>`).join('')
+    ${list.length ? list.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）</span><b>×${i.qty}</b></div>`).join('')
       : '<p style="color:#6b7280">暂无待采购商品。</p>'}
     <p style="font-size:12.5px;color:#6b7280;margin-top:10px">照着这张清单去山姆极速达下单采购，拆分小包后配送。</p></div>`;
 }
@@ -712,11 +714,11 @@ function renderAdminProducts() {
       </div></div>
     <table><tr><th>图片</th><th>商品</th><th>分类</th><th>规格价格</th><th>状态</th><th>操作</th></tr>
     ${adminData.products.map((p) => `<tr>
-      <td><img class="thumb" src="${p.imageUrl}"></td><td><b>${p.name}</b></td><td>${p.category}</td>
-      <td>${p.specs.map((s) => `${s.label} ${money(s.price)}`).join('<br>')}</td>
+      <td><img class="thumb" src="${esc(p.imageUrl)}"></td><td><b>${esc(p.name)}</b></td><td>${p.category}</td>
+      <td>${p.specs.map((s) => `${esc(s.label)} ${money(s.price)}`).join('<br>')}</td>
       <td>${p.onShelf ? '上架中' : '已下架'}</td>
       <td><button class="btn ghost small" onclick="editingId='${p.id}';renderAdmin()">编辑</button>
-          <button class="btn danger small" onclick="delProduct('${p.id}','${p.name}')">删除</button></td></tr>`).join('')}
+          <button class="btn danger small" onclick="delProduct('${p.id}','${esc(p.name)}')">删除</button></td></tr>`).join('')}
     </table>`;
 }
 window.saveProduct = async () => {
@@ -746,12 +748,12 @@ window.delProduct = async (id, name) => {
 function renderSettings() {
   const s = adminData.settings;
   $('#adminBody').innerHTML = `<div class="form-card"><h3>店铺与配送设置</h3>
-    <label>店名</label><input id="sName" value="${s.shopName}">
-    <label>配送范围</label><input id="sArea" value="${s.area}">
+    <label>店名</label><input id="sName" value="${esc(s.shopName)}">
+    <label>配送范围</label><input id="sArea" value="${esc(s.area)}">
     <label>最低起送（元）</label><input id="sMin" type="number" step="0.1" value="${s.minOrder}">
     <label>满额免配送费（元）</label><input id="sFree" type="number" step="0.1" value="${s.freeDeliveryOver}">
     <label>配送费（元）</label><input id="sFee" type="number" step="0.1" value="${s.deliveryFee}">
-    <label>店铺公告</label><textarea id="sNotice" rows="3">${s.notice}</textarea>
+    <label>店铺公告</label><textarea id="sNotice" rows="3">${esc(s.notice)}</textarea>
     <label>店主微信二维码（显示在首页底部和下单成功页：加店主微信进群，每周福利/新品优先；不上传则不显示）</label>
     <input type="file" id="sWechatQr" accept="image/jpeg,image/png,image/webp">
     <div style="margin-top:8px">${s.wechatQr ? `<img src="${s.wechatQr}" alt="店主微信二维码" style="width:160px;border-radius:12px"><label style="font-weight:400"><input type="checkbox" id="sWechatClear" style="width:auto"> 清除已上传的微信二维码</label>` : '<span style="color:#6b7280;font-size:12.5px">尚未上传，顾客端暂不显示微信入口。上传你的微信个人二维码图片后保存即可。</span>'}</div>
