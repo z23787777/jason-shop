@@ -767,7 +767,8 @@ const isAdminPage = location.pathname === '/admin';
 let adminData = null, adminTab = 'orders', editingId = null;
 let formImages = [], formImagesFor = undefined; // 商品表单多图（第一张封面，最多6张）
 const STATUS = { unpaid: '待付款', pending: '待确认', confirmed: '采购中', delivering: '配送中', done: '已完成', cancelled: '已取消' };
-let orderFilter = 'all';
+let orderFilter = 'todo'; // 默认只看待处理，避免已完成/已取消刷屏
+let orderDateFilter = 'all'; // all=全部日期 / today / yesterday / last30 / YYYY-MM-DD
 let selectedStatsDate = ''; // 数据看板选中日期（空=今天），切页签回来保持选择
 const elapsedText = (o) => {
   const mins = Math.max(0, Math.floor((Date.now() - new Date(o.createdAt).getTime()) / 60000));
@@ -924,12 +925,43 @@ const repeatTagHtml = (o) => {
       (!(Number(x.orderNo) && Number(o.orderNo)) && new Date(x.createdAt) < new Date(o.createdAt)))).length;
   return prior >= 1 ? `<span class="repeat-tag">老客·第${prior + 1}单</span>` : '';
 };
+// 订单日期按 Asia/Shanghai 归属（与数据看板口径一致，不受店主设备时区影响）
+const shanghaiDateKey = (date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+};
+const shiftDateKey = (key, days) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
 function renderOrders() {
+  const todayKey = shanghaiDateKey(new Date());
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const last30Start = shiftDateKey(todayKey, -29);
+  const dateOptions = [['all', '全部日期'], ['today', `今天 ${todayKey}`], ['yesterday', `昨天 ${yesterdayKey}`], ['last30', '近30天'],
+    ...Array.from({ length: 30 }, (_, i) => { const k = shiftDateKey(todayKey, -i); return [k, k]; })];
+  const inDate = (o) => {
+    const k = shanghaiDateKey(new Date(o.createdAt));
+    return orderDateFilter === 'all' ? true
+      : orderDateFilter === 'today' ? k === todayKey
+      : orderDateFilter === 'yesterday' ? k === yesterdayKey
+      : orderDateFilter === 'last30' ? (k >= last30Start && k <= todayKey)
+      : k === orderDateFilter;
+  };
+  const dateList = adminData.orders.filter(inDate);
   const counts = {};
-  for (const o of adminData.orders) counts[o.status] = (counts[o.status] || 0) + 1;
-  const filters = [['all', '全部'], ...Object.entries(STATUS)]
-    .map(([k, v]) => `<button class="cat ${orderFilter === k ? 'active' : ''}" onclick="orderFilter='${k}';renderAdmin()">${v}${k === 'all' ? ' ' + adminData.orders.length : ' ' + (counts[k] || 0)}</button>`).join('');
-  const list = orderFilter === 'all' ? adminData.orders : adminData.orders.filter((o) => o.status === orderFilter);
+  for (const o of dateList) counts[o.status] = (counts[o.status] || 0) + 1;
+  const TODO_STATUSES = ['unpaid', 'pending', 'confirmed', 'delivering'];
+  const todoCount = dateList.filter((o) => TODO_STATUSES.includes(o.status)).length;
+  const filters = [['todo', '待处理'], ['all', '全部'], ...Object.entries(STATUS)]
+    .map(([k, v]) => `<button class="cat ${orderFilter === k ? 'active' : ''}" onclick="orderFilter='${k}';renderAdmin()">${v} ${k === 'all' ? dateList.length : k === 'todo' ? todoCount : (counts[k] || 0)}</button>`).join('');
+  const dateSelect = `<select aria-label="按日期筛选订单" onchange="orderDateFilter=this.value;renderAdmin()" style="width:auto;min-width:170px;padding:7px 12px;border-radius:999px;font-size:13px">
+      ${dateOptions.map(([k, v]) => `<option value="${k}" ${orderDateFilter === k ? 'selected' : ''}>${v}</option>`).join('')}
+    </select>`;
+  const list = orderFilter === 'all' ? dateList
+    : orderFilter === 'todo' ? dateList.filter((o) => TODO_STATUSES.includes(o.status))
+    : dateList.filter((o) => o.status === orderFilter);
   const cancelMins = (adminData.settings && adminData.settings.unpaidCancelMinutes) || 30;
   const actions = (o) => {
     // 未付款只能核对到账确认采购或取消，不能直接配送/完成
@@ -941,7 +973,7 @@ function renderOrders() {
       done: [['delivering', '改回配送中']], cancelled: [['unpaid', '改回待付款']] }[o.status] || [];
     return next.map(([k, v]) => `<button class="btn ghost small" style="margin:2px" onclick="setStatus('${o.id}','${k}')">${v}</button>`).join('');
   };
-  $('#adminBody').innerHTML = `<div class="admin-tabs">${filters}</div>` + (list.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
+  $('#adminBody').innerHTML = `<div class="admin-tabs" style="align-items:center">${filters}<span style="flex:1"></span>${dateSelect}</div>` + (list.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
     ${list.map((o) => `<tr class="${o.status === 'unpaid' ? 'unpaid-row' : ''}">
       <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}<br><span style="color:#6b7280">${elapsedText(o)}</span></td>
       <td>${esc(o.name)}${repeatTagHtml(o)}<br>${phoneLinkHtml(o.phone)}<br><span style="color:#6b7280">${esc(o.address || '')}${o.note ? '<br>备注：' + esc(o.note) : ''}</span></td>
@@ -952,7 +984,7 @@ function renderOrders() {
         ${o.cancelReason ? `<div style="color:#6b7280;font-size:12px">${esc(o.cancelReason)}</div>` : ''}</td>
       <td>${actions(o)}</td>
     </tr>`).join('')}</table>`
-    : '<div class="form-card">这个状态下还没有订单。</div>');
+    : '<div class="form-card">这个筛选下还没有订单。换个状态或日期看看。</div>');
 }
 window.setStatus = async (id, status) => {
   await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status }) });
