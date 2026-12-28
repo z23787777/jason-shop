@@ -200,11 +200,23 @@ async function handleApi(req, res, url) {
     for (const it of items) {
       const p = db.products.find((x) => x.id === it.productId && x.onShelf);
       if (!p) return sendJson(res, 400, { error: '有商品已下架，请刷新页面' });
+      if (!Number.isInteger(it.specIndex) || !p.specs[it.specIndex]) {
+        return sendJson(res, 400, { error: '商品规格不存在' });
+      }
       const spec = p.specs[it.specIndex];
-      if (!spec) return sendJson(res, 400, { error: '商品规格不存在' });
-      const qty = Math.max(1, Math.min(99, parseInt(it.qty) || 1));
-      orderItems.push({ productId: p.id, name: p.name, spec: spec.label, price: spec.price, qty });
-      subtotal += spec.price * qty;
+      // 数量必须是 1-99 整数；负数/小数/超量直接拒绝，不做静默修正
+      if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 99) {
+        return sendJson(res, 400, { error: '商品数量不正确' });
+      }
+      // 同一商品同一规格的重复行合并，合并后仍不得超过 99，防拆行绕过上限刷量
+      const dup = orderItems.find((x) => x.productId === p.id && x.spec === spec.label);
+      if (dup) {
+        dup.qty += it.qty;
+        if (dup.qty > 99) return sendJson(res, 400, { error: '单件商品数量不能超过99' });
+      } else {
+        orderItems.push({ productId: p.id, name: p.name, spec: spec.label, price: spec.price, qty: it.qty });
+      }
+      subtotal += spec.price * it.qty;
     }
     subtotal = round2(subtotal);
     const s = db.settings;
@@ -212,13 +224,26 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: `配送¥${s.minOrder}起送，还差¥${round2(s.minOrder - subtotal)}` });
     }
     const deliveryFee = isPickup || subtotal >= s.freeDeliveryOver ? 0 : s.deliveryFee;
+    // 防重复下单（双击/网络重试）：前端带 clientOrderId 时按手机号+该ID幂等；
+    // 无ID时，30秒内同手机号+同商品+同金额的待确认订单视为重复提交，返回原订单
+    const clientOrderId = typeof body.clientOrderId === 'string'
+      ? body.clientOrderId.slice(0, 64) : '';
+    const total = round2(subtotal + deliveryFee);
+    const itemsKey = JSON.stringify(orderItems.map((x) => [x.productId, x.spec, x.qty]).sort());
+    const existing = db.orders.find((o) => o.phone === phone && o.status === 'pending' && (
+      (clientOrderId && o.clientOrderId === clientOrderId) ||
+      (!clientOrderId && Date.now() - new Date(o.createdAt).getTime() < 30 * 1000 &&
+        o.total === total && o.fulfillment === (isPickup ? 'pickup' : 'delivery') &&
+        JSON.stringify(o.items.map((x) => [x.productId, x.spec, x.qty]).sort()) === itemsKey)
+    ));
+    if (existing) return sendJson(res, 200, { order: existing, duplicate: true });
     const order = {
       id: 'o' + Date.now().toString(36),
       orderNo: db.nextOrderNo++,
       createdAt: new Date().toISOString(),
       name, phone, address: isPickup ? '' : address, fulfillment: isPickup ? 'pickup' : 'delivery',
-      note, items: orderItems, subtotal, deliveryFee,
-      total: round2(subtotal + deliveryFee), status: 'pending', // pending/confirmed/delivering/done/cancelled
+      note, items: orderItems, subtotal, deliveryFee, clientOrderId,
+      total, status: 'pending', // pending/confirmed/delivering/done/cancelled
     };
     db.orders.unshift(order);
     saveDb();
@@ -384,7 +409,9 @@ async function handleApi(req, res, url) {
         db.settings.wechatQr = body.wechatQr;
       }
       for (const k of ['minOrder', 'freeDeliveryOver', 'deliveryFee']) {
-        if (body[k] !== undefined && !isNaN(Number(body[k]))) db.settings[k] = Number(body[k]);
+        if (body[k] !== undefined && Number(body[k]) >= 0 && Number(body[k]) <= 100000) {
+          db.settings[k] = Number(body[k]);
+        }
       }
       saveDb();
       return sendJson(res, 200, { settings: db.settings });
@@ -395,7 +422,8 @@ async function handleApi(req, res, url) {
 
 function sanitizeProduct(b) {
   const specs = (Array.isArray(b.specs) ? b.specs : [])
-    .filter((s) => s && s.label && !isNaN(Number(s.price)))
+    // 价格必须为正数，防后台误填 0/负价被薅羊毛
+    .filter((s) => s && s.label && Number(s.price) > 0 && Number(s.price) <= 100000)
     .map((s) => ({ label: String(s.label).slice(0, 30), price: round2(Number(s.price)) }));
   if (!b.name || !specs.length) { const e = new Error('商品名和至少一个规格必填'); e.status = 400; throw e; }
   return {
