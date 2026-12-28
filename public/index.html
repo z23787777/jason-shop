@@ -199,12 +199,25 @@
   .order-steps .os.done{color:#065f46;font-weight:700}
   .order-steps .os.done:before{background:#059669}
   .order-steps .os.done:after{background:#059669}
-  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
-  .stat-card{background:#fff;border-radius:14px;padding:16px}
-  .stat-card small{color:#6b7280;font-size:12px}
-  .stat-card b{display:block;font-size:24px;margin-top:5px;color:#0f766e}
-  .delta{font-size:12.5px;margin-top:4px}
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+  .stat-card{background:#fff;border-radius:14px;padding:16px;min-width:0}
+  .stat-card small{color:#6b7280;font-size:12.5px}
+  .stat-card b{display:block;font-size:26px;margin-top:6px;color:#0f766e;line-height:1.2;white-space:nowrap}
+  .delta{font-size:12.5px;margin-top:6px;line-height:1.5}
   .delta.up{color:#16a34a}.delta.down{color:#dc2626}.delta.flat{color:#6b7280}
+  .stat-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+  .stat-mini{background:#fff;border-radius:14px;padding:13px 16px;min-width:0}
+  .stat-mini small{color:#6b7280;font-size:12px}
+  .stat-mini b{display:block;font-size:17px;margin-top:4px;color:#111827;line-height:1.45}
+  .stat-mini .delta{margin-top:2px}
+  .stats-section{padding:0;overflow:hidden}
+  .stats-section>summary{list-style:none;cursor:pointer;padding:16px 18px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .stats-section>summary::-webkit-details-marker{display:none}
+  .stats-section>summary:after{content:"展开";color:#0f766e;font-size:13px;font-weight:600;white-space:nowrap}
+  .stats-section[open]>summary:after{content:"收起"}
+  .stats-section-body{padding:0 18px 18px;overflow-x:auto}
+  .stats-note{font-size:12.5px;color:#6b7280;line-height:1.7;margin:2px 2px 0}
+  @media(max-width:820px){.stat-grid{grid-template-columns:repeat(2,1fr)}.stat-sub{grid-template-columns:1fr}.stat-card b{font-size:23px}}
   .bar-chart{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:18px}
   .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
   .bar-val{font-size:11px;color:#0f766e;font-weight:600;white-space:nowrap}
@@ -951,10 +964,10 @@ async function renderStats() {
   try {
     const st = await api('/api/admin/stats' + (selectedStatsDate ? '?date=' + encodeURIComponent(selectedStatsDate) : ''));
     selectedStatsDate = st.selected.date;
-    const rankTable = (title, list) => `<div class="form-card"><h3 style="margin-bottom:10px">${esc(title)}</h3>
+    const rankTable = (title, list, open) => `<details class="form-card stats-section" ${open ? 'open' : ''}><summary>${esc(title)}</summary><div class="stats-section-body">
       ${list.length ? `<table><tr><th>#</th><th>商品</th><th>卖出份数</th><th>销售额</th></tr>
         ${list.map((i, n) => `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b></td><td>${i.qty}</td><td>${money(i.revenue)}</td></tr>`).join('')}</table>`
-        : '<p style="color:#6b7280">暂无订单数据。</p>'}</div>`;
+        : '<p style="color:#6b7280">暂无订单数据。</p>'}</div></details>`;
     const delta = (c, label) => {
       const cls = c.revenueDiff > 0 ? 'up' : c.revenueDiff < 0 ? 'down' : 'flat';
       const arrow = c.revenueDiff > 0 ? '▲' : c.revenueDiff < 0 ? '▼' : '—';
@@ -962,7 +975,7 @@ async function renderStats() {
       return `<div class="delta ${cls}">${label} ${arrow} ${money(Math.abs(c.revenueDiff))}${pct} · 订单${c.ordersDiff > 0 ? '+' : ''}${c.ordersDiff}单</div>`;
     };
     const maxRev = Math.max(...st.daily.map((d) => d.revenue), 1);
-    const chart = `<div class="form-card"><h3 style="margin-bottom:4px">近14天营业额</h3>
+    const chart = `<details class="form-card stats-section" open><summary>近14天营业额</summary><div class="stats-section-body">
       <div class="bar-chart">${st.daily.map((d, i) => `
         <div class="bar-col" title="${d.date} ${d.weekday}：${d.orders}单 · ${money(d.revenue)}">
           <div class="bar-val">${d.revenue ? Math.round(d.revenue) : ''}</div>
@@ -970,12 +983,13 @@ async function renderStats() {
           <div class="bar-label">${d.date.slice(5)}</div>
           <div class="bar-orders">${d.orders}单</div>
         </div>`).join('')}</div>
-      <p style="font-size:12px;color:#9ca3af;margin-top:8px">橙色为今天；柱上数字为营业额（元），柱下为订单数。</p></div>`;
-    const dailyTable = `<div class="form-card"><h3 style="margin-bottom:10px">每日统计（近14天）</h3>
+      <p style="font-size:12px;color:#9ca3af;margin-top:8px">橙色为今天；柱上数字为营业额（元），柱下为订单数。</p></div></details>`;
+    const dailyTable = `<details class="form-card stats-section"><summary>每日统计（近14天）</summary><div class="stats-section-body">
       <table><tr><th>日期</th><th>订单</th><th>营业额</th><th>客单价</th><th>预估毛利</th></tr>
       ${[...st.daily].reverse().map((d, i) => `<tr onclick="pickStatsDate('${d.date}')" title="点击查看这一天" style="cursor:pointer${d.date === selectedStatsDate ? ';background:#fff7ed' : ''}"><td><b>${d.date}</b> ${d.weekday}${i === 0 ? '（今天）' : i === 1 ? '（昨天）' : ''}</td><td>${d.orders} 单</td><td>${money(d.revenue)}</td><td>${d.orders ? money(d.aov) : '—'}</td><td>${d.profit && d.profit.knownRevenue ? money(d.profit.grossProfit) : '—'}</td></tr>`).join('')}</table>
-      <p style="font-size:12px;color:#9ca3af;margin-top:8px">点击某一行可查看那一天的明细。</p></div>`;
-    const profitCard = (label, pf) => `<div class="stat-card"><small>${label}预估毛利（仅算填了成本的商品）</small><b>${pf && pf.knownRevenue ? money(pf.grossProfit) : '—'}</b><div class="delta flat">${pf && pf.knownRevenue ? `成本覆盖 ${pf.coverage}% · 毛利率 ${pf.margin}%` : '暂无成本数据，去商品管理填成本价'}</div></div>`;
+      <p style="font-size:12px;color:#9ca3af;margin-top:8px">点击某一行可查看那一天的明细。</p></div></details>`;
+    const profitCard = (label, pf) => `<div class="stat-card"><small>${label}预估毛利</small><b>${pf && pf.knownRevenue ? money(pf.grossProfit) : '—'}</b><div class="delta flat">${pf && pf.knownRevenue ? `成本覆盖 ${pf.coverage}% · 毛利率 ${pf.margin}%` : '暂无成本数据，去商品管理填成本价'}</div></div>`;
+    const profitText = (pf) => pf && pf.knownRevenue ? `${money(pf.grossProfit)}（覆盖 ${pf.coverage}%）` : '暂无成本数据';
     const sel = st.selected;
     const selLabel = sel.date === st.date ? '今天' : sel.date === st.yesterday.date ? '昨天' : sel.date.slice(5);
     const datePicker = `<div class="form-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -983,8 +997,8 @@ async function renderStats() {
       <select aria-label="选择日期" onchange="pickStatsDate(this.value)" style="width:auto;min-width:210px">
         ${st.availableDates.map((d) => `<option value="${d.date}" ${d.date === sel.date ? 'selected' : ''}>${d.date} ${d.weekday}${d.date === st.date ? '（今天）' : d.date === st.yesterday.date ? '（昨天）' : ''}</option>`).join('')}
       </select>
-      <span style="color:#6b7280;font-size:13px">最近30天可选；下方订单/营业额/客单价/爆款/订单清单为所选日期数据</span></div>`;
-    const selOrders = `<div class="form-card"><h3 style="margin-bottom:10px">${sel.date} 订单清单（共${sel.allOrders}单，含待付款/已取消）</h3>
+      <span style="color:#6b7280;font-size:13px">最近30天可选</span></div>`;
+    const selOrders = `<details class="form-card stats-section"><summary>${sel.date} 订单清单（共${sel.allOrders}单）</summary><div class="stats-section-body">
       ${sel.orderList.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th></tr>
         ${sel.orderList.map((o) => `<tr class="${o.status === 'unpaid' ? 'unpaid-row' : ''}">
           <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN', { hour12: false })}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}</td>
@@ -992,29 +1006,26 @@ async function renderStats() {
           <td>${o.items.map((i) => `${esc(i.name)}（${esc(i.spec)}）×${i.qty}`).join('<br>')}</td>
           <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
           <td><span class="status ${o.status}">${STATUS[o.status] || o.status}</span></td></tr>`).join('')}</table>`
-        : '<p style="color:#6b7280">这一天还没有订单。</p>'}</div>`;
+        : '<p style="color:#6b7280">这一天还没有订单。</p>'}</div></details>`;
     $('#adminBody').innerHTML = `
       ${datePicker}
       <div class="stat-grid">
-        <div class="stat-card"><small>${selLabel}订单（${sel.date} ${sel.weekday}，不含待付款/已取消）</small><b>${sel.orders} 单</b>${delta(sel.vsPrevDay, '比前一天')}</div>
-        <div class="stat-card"><small>${selLabel}营业额</small><b>${money(sel.revenue)}</b><div class="delta flat">前一天 ${sel.prevDay.orders} 单 · ${money(sel.prevDay.revenue)}</div></div>
-        <div class="stat-card"><small>${selLabel}客单价</small><b>${money(sel.aov)}</b><div class="delta flat">前一天客单价 ${money(sel.prevDay.aov)}</div></div>
+        <div class="stat-card"><small>${selLabel}订单</small><b>${sel.orders} 单</b>${delta(sel.vsPrevDay, '比前一天')}</div>
+        <div class="stat-card"><small>${selLabel}营业额</small><b>${money(sel.revenue)}</b><div class="delta flat">前一天 ${money(sel.prevDay.revenue)}</div></div>
+        <div class="stat-card"><small>${selLabel}客单价</small><b>${money(sel.aov)}</b><div class="delta flat">前一天 ${money(sel.prevDay.aov)}</div></div>
         ${profitCard(selLabel, sel.profit)}
-        <div class="stat-card"><small>${selLabel}订单状态</small><b style="font-size:15px;line-height:1.7">${Object.entries(STATUS).map(([k, v]) => `${v} ${sel.statusCounts[k] || 0}`).join(' · ')}</b></div>
-        <div class="stat-card"><small>近7天订单 / 营业额</small><b>${st.last7.orders} 单 · ${money(st.last7.revenue)}</b>${delta(st.last7VsPrev7, '比前7天')}</div>
-        <div class="stat-card"><small>近7天客单价</small><b>${money(st.last7.aov)}</b><div class="delta flat">日均 ${money(st.last7.revenue / 7)}</div></div>
-        <div class="stat-card"><small>累计订单 / 营业额</small><b>${st.total.orders} 单 · ${money(st.total.revenue)}</b></div>
-        <div class="stat-card"><small>累计客单价</small><b>${money(st.total.aov)}</b></div>
-        ${profitCard('累计', st.total.profit)}
-        ${profitCard('近7天', st.last7.profit)}
-        <div class="stat-card"><small>订单状态分布</small><b style="font-size:15px;line-height:1.7">${Object.entries(STATUS).map(([k, v]) => `${v} ${st.statusCounts[k] || 0}`).join(' · ')}</b></div>
       </div>
-      ${rankTable(sel.date + ' 爆款（按卖出份数）', sel.bestsellers)}
-      ${selOrders}
+      <div class="stat-sub">
+        <div class="stat-mini"><small>近7天</small><b>${st.last7.orders} 单 · ${money(st.last7.revenue)}</b><div class="delta flat">客单价 ${money(st.last7.aov)} · 日均 ${money(st.last7.revenue / 7)} · 毛利 ${profitText(st.last7.profit)}</div>${delta(st.last7VsPrev7, '比前7天')}</div>
+        <div class="stat-mini"><small>累计</small><b>${st.total.orders} 单 · ${money(st.total.revenue)}</b><div class="delta flat">客单价 ${money(st.total.aov)} · 毛利 ${profitText(st.total.profit)}</div></div>
+        <div class="stat-mini"><small>订单状态（${selLabel} / 累计）</small><b style="font-size:14px">${Object.entries(STATUS).map(([k, v]) => `${v} ${sel.statusCounts[k] || 0}/${st.statusCounts[k] || 0}`).join(' · ')}</b></div>
+      </div>
       ${chart}
       ${dailyTable}
+      ${rankTable(sel.date + ' 爆款（按卖出份数）', sel.bestsellers, true)}
+      ${selOrders}
       ${rankTable('爆款排行（累计，按卖出份数）', st.bestsellers)}
-      <p style="font-size:12.5px;color:#6b7280">待付款和已取消订单不计入营业额、客单价、排行和毛利；营业额为订单合计（含配送费）。预估毛利=有成本数据的商品销售额−成本，成本覆盖率=有成本商品销售额÷全部商品销售额；未扣配送人工、包装费，配送费收入也不计入毛利，仅供参考。在「商品管理」规格里填成本价后覆盖率会提高。</p>`;
+      <p class="stats-note">待付款和已取消不计入营业额、客单价、排行和毛利；营业额含配送费。预估毛利仅算填了成本的商品，未扣配送人工和包装费，配送费不计入毛利。</p>`;
   } catch (e) { $('#adminBody').innerHTML = `<div class="form-card">${e.message}</div>`; }
 }
 let purchaseListCache = [];
