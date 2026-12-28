@@ -334,10 +334,10 @@ async function loadShop() {
   $('#shopName').textContent = s.shopName;
   document.title = s.shopName;
   $('#shopSub').textContent = `${esc(s.area)} · ¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`;
-  $('#bannerChips').innerHTML = [`¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`, '自提不限金额', s.area, '下单后极速采购 · 当天送达']
+  $('#bannerChips').innerHTML = [`¥${s.minOrder}起送 · 满¥${s.freeDeliveryOver}免配送费`, `自提¥${s.minOrder}起订`, s.area, '下单后极速采购 · 当天送达']
     .map((c) => `<span class="chip">${esc(c)}</span>`).join('');
   $('#notice').textContent = s.notice;
-  $('#step1').textContent = `按包选规格，配送¥${s.minOrder}起送`;
+  $('#step1').textContent = `按包选规格，配送/自提¥${s.minOrder}起订`;
   $('#step3').textContent = `极速采购分装，满¥${s.freeDeliveryOver}免配送费`;
   const present = new Set(shop.products.map(displayCat));
   const cats = ['全部', ...CAT_ORDER.filter((c) => present.has(c)), ...[...present].filter((c) => !CAT_ORDER.includes(c))];
@@ -360,7 +360,7 @@ function renderHome() {
   $('#promoSlot').innerHTML = promo ? `<div class="promo" onclick="openDetail('${promo.id}')">
     <img src="${esc(promo.imageUrl)}" alt="${esc(promo.name)}"><div>
     <span class="first-badge">首单推荐 · 第一次买先尝这个</span>
-    <h3>${esc(promo.name)}，一次尝遍爆款</h3><p>${esc(promo.desc)} 不用囤整箱，好吃再回购分装或整箱原装。配送¥${s.minOrder}起送、满¥${s.freeDeliveryOver}免配送费，可加几小包凑单；自提不限金额。</p>
+    <h3>${esc(promo.name)}，一次尝遍爆款</h3><p>${esc(promo.desc)} 不用囤整箱，好吃再回购分装或整箱原装。配送/自提¥${s.minOrder}起订、满¥${s.freeDeliveryOver}免配送费，可加几小包凑单。</p>
     <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${esc(promo.specs[0].label)}</small></div>
     <span class="promo-cta">点开看看 · 立即尝鲜</span>
     </div></div>` : '';
@@ -432,7 +432,7 @@ window.openDetail = (id) => {
     ${badges(p)}
     <h2 style="margin:4px 0 6px">${esc(p.name)}</h2>
     <p style="font-size:13.5px;color:#4b5563;line-height:1.7">${esc(p.desc)}</p>
-    <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${esc(s.area)}，¥${s.minOrder}起送，满¥${s.freeDeliveryOver}免配送费，自提免费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消<br>✓ 小本生意，非质量问题不退不换</div>
+    <div class="selling">${/原装/.test(p.specs[si].label) ? '✓ 整箱/整包原装，原包装未拆，下单后整包采购送达' : '✓ 只卖独立密封小包，只拆外包装'}<br>✓ 下单后极速采购分装，当天送达<br>✓ ${esc(s.area)}，配送¥${s.minOrder}起送、自提¥${s.minOrder}起订，满¥${s.freeDeliveryOver}免配送费，自提不收配送费<br>✓ 下单后扫码付款，备注订单号；确认下单后开始采购，订单不可取消<br>✓ 小本生意，非质量问题不退不换</div>
     <label>选择规格</label>
     <div class="specs">${p.specs.map((sp, i) =>
       `<button class="spec ${/原装/.test(sp.label) ? 'whole' : ''} ${i === si ? 'active' : ''}" onclick="pickSpec('${p.id}',${i});openDetailKeepQty('${p.id}')">${esc(sp.label)} <b>${money(sp.price)}</b></button>`).join('')}</div>
@@ -484,7 +484,7 @@ function freeDeliveryHtml() {
   const s = shop.settings, sub = cartSubtotal();
   const pct = Math.min(100, Math.round(sub / s.freeDeliveryOver * 100));
   const done = sub >= s.freeDeliveryOver;
-  const text = sub < s.minOrder ? `还差${money(s.minOrder - sub)}达到¥${s.minOrder}起送`
+  const text = sub < s.minOrder ? `还差${money(s.minOrder - sub)}达到¥${s.minOrder}起订（配送/自提同门槛）`
     : sub < s.freeDeliveryOver ? `再加${money(s.freeDeliveryOver - sub)}免配送费（满¥${s.freeDeliveryOver}免）`
     : '已免配送费 🎉';
   let addons = '';
@@ -532,7 +532,7 @@ function updateCartBar() {
   $('#cartBtn').textContent = `购物车（${count}）`;
   $('#cartBar').style.display = count && !isAdminPage ? 'flex' : 'none';
   $('#cartTotal').textContent = money(sub);
-  $('#cartHint').textContent = sub < s.minOrder ? `还差${money(s.minOrder - sub)}达到¥${s.minOrder}起送`
+  $('#cartHint').textContent = sub < s.minOrder ? `还差${money(s.minOrder - sub)}达到¥${s.minOrder}起订（配送/自提同门槛）`
     : sub < s.freeDeliveryOver ? `再加${money(s.freeDeliveryOver - sub)}免配送费（满¥${s.freeDeliveryOver}免）` : '已免配送费';
 }
 $('#search').oninput = (e) => { keyword = e.target.value.trim(); renderProducts(); };
@@ -556,11 +556,12 @@ function openCheckout() {
     <label>取货方式</label>
     <div class="radio-row">
       <label><input type="radio" name="ful" value="delivery" checked onchange="refreshFee()">配送到家</label>
-      <label><input type="radio" name="ful" value="pickup" onchange="refreshFee()">到店自提（不限金额）</label>
+      <label><input type="radio" name="ful" value="pickup" onchange="refreshFee()">到店自提（¥${s.minOrder}起订）</label>
     </div>
     <label>姓名</label><input id="fName" placeholder="怎么称呼您">
     <label>手机号</label><input id="fPhone" placeholder="方便店主联系">
     <div id="addrWrap"><label>配送地址（舜泰广场周边）</label><input id="fAddr" placeholder="小区/写字楼 + 楼号门牌"></div>
+    <div id="pickupInfo" class="hint" style="display:none"></div>
     <div id="slotWrap"><label id="slotLabel">配送时段</label>
     <select id="fSlot">
       <option value="尽快送达">尽快送达</option>
@@ -572,7 +573,7 @@ function openCheckout() {
     <label>备注（可选）</label><input id="fNote" placeholder="比如：放门口、少辣">
     <div id="totals"></div>
     <button class="btn" style="width:100%;margin-top:16px;padding:13px" id="submitOrder" onclick="submitOrder()">提交订单</button>
-    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后请尽快扫码付款并备注订单号，超时未付款自动取消；店主核对到账后开始采购，确认采购后订单不可取消，请确认好再提交。小本生意，非质量问题不退不换。</p>`;
+    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后请尽快扫码付款并备注订单号，超时未付款自动取消；店主核对到账后开始采购，确认采购后订单不可取消，请确认好再提交。配送与自提均¥${s.minOrder}起订。<br>下单后极速采购分装：极速达/天气/晚高峰等原因可能延迟，店主会微信通知，请留意手机。如采购时商品缺货，店主会微信联系，可换同价商品或全额退款。小本生意，非质量问题不退不换。</p>`;
   $('#drawer').classList.add('open');
   refreshFee();
 }
@@ -583,16 +584,22 @@ window.refreshFee = () => {
   const s = shop.settings, sub = cartSubtotal();
   const pickup = document.querySelector('input[name=ful]:checked').value === 'pickup';
   $('#addrWrap').style.display = pickup ? 'none' : 'block';
+  const pi = $('#pickupInfo');
+  if (pi) {
+    pi.style.display = pickup ? 'block' : 'none';
+    pi.textContent = `自提地点：${s.pickupLocation || '下单后店主微信确认具体自提点'}。请按自提时间到店，报订单号取货。`;
+  }
   const sl = $('#slotLabel'); if (sl) sl.textContent = pickup ? '自提时间' : '配送时段';
   const fee = pickup || sub >= s.freeDeliveryOver ? 0 : s.deliveryFee;
-  $('#feeHint').textContent = pickup ? '自提免费，不限金额。'
-    : sub < s.minOrder ? `配送¥${s.minOrder}起送，还差${money(s.minOrder - sub)}，可以加个尝鲜套餐凑单，或改自提。`
+  $('#feeHint').textContent = sub < s.minOrder
+    ? `${pickup ? '自提' : '配送'}¥${s.minOrder}起订，还差${money(s.minOrder - sub)}，可以加个尝鲜套餐凑单。`
+    : pickup ? `自提不收配送费（¥${s.minOrder}起订）。`
     : fee ? `还差${money(s.freeDeliveryOver - sub)}免配送费。` : '已满额，免配送费。';
-  $('#feeHint').className = 'hint' + (!pickup && sub < s.minOrder ? ' warn' : '');
+  $('#feeHint').className = 'hint' + (sub < s.minOrder ? ' warn' : '');
   $('#totals').innerHTML = `<div class="total-row"><span>商品小计</span><span>${money(sub)}</span></div>
     <div class="total-row"><span>配送费</span><span>${fee ? money(fee) : '免费'}</span></div>
     <div class="total-row grand"><span>合计</span><span>${money(sub + fee)}</span></div>`;
-  $('#submitOrder').disabled = !pickup && sub < s.minOrder;
+  $('#submitOrder').disabled = sub < s.minOrder;
 };
 // ---------- 订单进度查询（手机号 + 订单号） ----------
 const CUSTOMER_STATUS = {
@@ -631,6 +638,7 @@ window.doLookup = async () => {
         <b>订单 #${order.orderNo} · ${esc(label)}</b><br>${desc}<br>
         ${order.status === 'unpaid' ? `<b id="payCountdown" style="color:#dc2626"></b><br>` : ''}
         <span style="color:#6b7280">${new Date(order.createdAt).toLocaleString('zh-CN')} 下单 · ${pickup ? '自提' : '配送'}${order.note ? ' · ' + order.note : ''}</span>
+        ${pickup ? `<br>自提地点：${esc((shop.settings && shop.settings.pickupLocation) || '下单后店主微信确认具体自提点')}` : ''}
       </div>
       ${order.status !== 'cancelled' ? `<div class="order-steps">${steps.map((t, i) =>
         `<div class="os ${i <= idx ? 'done' : ''}">${t}</div>`).join('')}</div>` : ''}
@@ -678,6 +686,8 @@ window.submitOrder = async () => {
       请在 ${cancelMins} 分钟内扫码付款，付款时备注订单号 #${order.orderNo}；超时未付款订单自动取消。店主核对到账后开始采购，确认采购后订单不可取消。小本生意，非质量问题不退不换。</div>
       ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img class="pay-qr" src="/pay-qr.png" alt="微信经营收款码"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
+      ${order.fulfillment === 'pickup' ? `<div class="hint">自提地点：${esc((shop.settings && shop.settings.pickupLocation) || '下单后店主微信确认具体自提点')}。请按自提时间到店，报订单号取货。</div>` : ''}
+      <div class="hint">极速达/天气等原因可能延迟，店主会微信通知；如采购时缺货，店主会微信联系，可换同价商品或全额退款。</div>
       <div class="hint">查进度：点页面右上角「查订单」，输入下单手机号 + 订单号 #${order.orderNo}，随时看采购/配送状态。</div>
       ${wechatQrHtml()}`;
     window._clientOrderId = null;
@@ -698,6 +708,98 @@ const elapsedText = (o) => {
   return mins < 60 ? `已下单 ${mins} 分钟` : `已下单 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分钟`;
 };
 
+// ---------- 新订单提醒：后台轮询 + 声音 + 浏览器通知 + 标题闪烁 ----------
+let knownOrderIds = null, adminPollTimer = null, titleFlashTimer = null;
+let baseAdminTitle = '', alertAudioCtx = null;
+function unlockAlertSound() {
+  try {
+    if (!alertAudioCtx) alertAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (alertAudioCtx.state === 'suspended') alertAudioCtx.resume();
+  } catch {}
+}
+function playAlertSound() {
+  unlockAlertSound();
+  if (!alertAudioCtx) return;
+  try {
+    const t0 = alertAudioCtx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = alertAudioCtx.createOscillator(), gain = alertAudioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.25, t0 + i * 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + i * 0.28 + 0.22);
+      osc.connect(gain); gain.connect(alertAudioCtx.destination);
+      osc.start(t0 + i * 0.28); osc.stop(t0 + i * 0.28 + 0.24);
+    }
+  } catch {}
+}
+function stopTitleFlash() {
+  if (titleFlashTimer) { clearInterval(titleFlashTimer); titleFlashTimer = null; }
+  if (baseAdminTitle) document.title = baseAdminTitle;
+}
+function flashTitle() {
+  if (titleFlashTimer) return;
+  if (!baseAdminTitle) baseAdminTitle = document.title;
+  let on = false;
+  titleFlashTimer = setInterval(() => {
+    on = !on;
+    document.title = on ? '【新订单待付款！】' + baseAdminTitle : baseAdminTitle;
+  }, 800);
+}
+function alertNewOrders(newOrders) {
+  playAlertSound();
+  flashTitle();
+  const first = newOrders[0];
+  toast(`新订单待付款 #${first.orderNo}，${money(first.total)}${newOrders.length > 1 ? `（共${newOrders.length}单）` : ''}`);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const n = new Notification('新订单待付款', {
+        body: `#${first.orderNo} ${money(first.total)}（${first.fulfillment === 'pickup' ? '自提' : '配送'}）${newOrders.length > 1 ? `，共${newOrders.length}单` : ''}，请核对到账`,
+        tag: 'jason-shop-order-' + first.id,
+      });
+      n.onclick = () => { window.focus(); stopTitleFlash(); n.close(); };
+    } catch {}
+  }
+}
+function alertBtnLabel() {
+  if (!('Notification' in window)) return '🔔 新订单声音提醒';
+  return Notification.permission === 'granted' ? '🔔 新订单提醒已开启'
+    : Notification.permission === 'denied' ? '🔕 通知被浏览器拒绝（仍有声音/标题提醒）'
+    : '🔔 开启新订单提醒';
+}
+window.enableOrderAlerts = async () => {
+  unlockAlertSound(); playAlertSound();
+  if ('Notification' in window && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch {}
+  }
+  toast(Notification && Notification.permission === 'granted'
+    ? '新订单提醒已开启：声音 + 浏览器通知 + 标题闪烁'
+    : '声音/标题提醒已开启；浏览器通知未授权，可在地址栏左侧权限里允许通知');
+  renderAdmin();
+};
+function startAdminPolling() {
+  if (adminPollTimer) return;
+  baseAdminTitle = document.title;
+  knownOrderIds = new Set((adminData ? adminData.orders : []).map((o) => o.id));
+  document.addEventListener('click', unlockAlertSound);
+  window.addEventListener('focus', stopTitleFlash);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) stopTitleFlash(); });
+  adminPollTimer = setInterval(async () => {
+    try {
+      const fresh = await api('/api/admin/data');
+      const newOrders = fresh.orders.filter((o) => o.status === 'unpaid' && !knownOrderIds.has(o.id));
+      knownOrderIds = new Set(fresh.orders.map((o) => o.id));
+      adminData = fresh;
+      if (newOrders.length) alertNewOrders(newOrders);
+      // 只在订单页自动刷新列表，避免打断商品/设置表单输入
+      if (adminTab === 'orders') renderAdmin();
+    } catch {} // 登录过期/网络抖动时静默，下轮再试
+  }, 15000);
+}
+function stopAdminPolling() {
+  if (adminPollTimer) { clearInterval(adminPollTimer); adminPollTimer = null; }
+  stopTitleFlash();
+}
+
 async function initAdmin() {
   $('#storefront').style.display = 'none';
   $('#admin').style.display = 'block';
@@ -705,7 +807,7 @@ async function initAdmin() {
   const lk = $('#lookupBtn'); if (lk) lk.style.display = 'none';
   $('#ownerLink').textContent = '返回小店';
   $('#ownerLink').href = '/';
-  try { adminData = await api('/api/admin/data'); renderAdmin(); }
+  try { adminData = await api('/api/admin/data'); renderAdmin(); startAdminPolling(); }
   catch { renderLogin(); }
 }
 function renderLogin() {
@@ -717,10 +819,14 @@ function renderLogin() {
 }
 window.doLogin = async () => {
   try { await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#pwd').value }) });
-    adminData = await api('/api/admin/data'); renderAdmin(); }
+    adminData = await api('/api/admin/data'); renderAdmin(); startAdminPolling();
+    unlockAlertSound();
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().then(() => renderAdmin()).catch(() => {});
+    } }
   catch (e) { toast(e.message); }
 };
-window.doLogout = async () => { await api('/api/admin/logout', { method: 'POST' }); location.href = '/'; };
+window.doLogout = async () => { stopAdminPolling(); await api('/api/admin/logout', { method: 'POST' }); location.href = '/'; };
 async function reloadAdmin() { adminData = await api('/api/admin/data'); renderAdmin(); }
 
 function renderAdmin() {
@@ -730,7 +836,8 @@ function renderAdmin() {
     <div class="admin-tabs">
       ${[['orders', `订单管理${pending ? '（' + pending + '待付款）' : ''}`], ['stats', '数据看板'], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
         .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${esc(label)}</button>`).join('')}
-      <span style="flex:1"></span><button class="btn ghost small" onclick="doLogout()">退出登录</button>
+      <span style="flex:1"></span><button class="btn ghost small" onclick="enableOrderAlerts()">${alertBtnLabel()}</button>
+      <button class="btn ghost small" onclick="doLogout()">退出登录</button>
     </div><div id="adminBody"></div>`;
   ({ orders: renderOrders, stats: renderStats, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
 }
@@ -872,10 +979,13 @@ function renderSettings() {
   $('#adminBody').innerHTML = `<div class="form-card"><h3>店铺与配送设置</h3>
     <label>店名</label><input id="sName" value="${esc(s.shopName)}">
     <label>配送范围</label><input id="sArea" value="${esc(s.area)}">
-    <label>最低起送（元）</label><input id="sMin" type="number" step="0.1" value="${s.minOrder}">
+    <label>最低起订（元，配送起送与自提起订同一门槛）</label><input id="sMin" type="number" step="0.1" value="${s.minOrder}">
     <label>满额免配送费（元）</label><input id="sFree" type="number" step="0.1" value="${s.freeDeliveryOver}">
     <label>配送费（元）</label><input id="sFee" type="number" step="0.1" value="${s.deliveryFee}">
     <label>待付款超时自动取消（分钟，1-1440）</label><input id="sUnpaid" type="number" step="1" min="1" max="1440" value="${s.unpaidCancelMinutes || 30}">
+    <label>自提地点（结算页选自提时显示给顾客）</label><input id="sPickup" value="${esc(s.pickupLocation || '')}" placeholder="比如：舜泰广场东门 / 银丰科技公园14号楼大堂">
+    <label>新订单提醒 webhook（企业微信/钉钉机器人 https 地址；新订单待付款时推送，留空不推送。地址含密钥勿外传，顾客端不显示）</label>
+    <input id="sWebhook" type="url" value="${esc(s.orderWebhookUrl || '')}" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...">
     <label>店铺公告</label><textarea id="sNotice" rows="3">${esc(s.notice)}</textarea>
     <label>店主微信二维码（显示在首页底部和下单成功页：加店主微信进群，每周福利/新品优先；不上传则不显示）</label>
     <input type="file" id="sWechatQr" accept="image/jpeg,image/png,image/webp">
@@ -887,6 +997,7 @@ window.saveSettings = async () => {
     const body = {
       shopName: $('#sName').value, area: $('#sArea').value, notice: $('#sNotice').value,
       minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value), unpaidCancelMinutes: Number($('#sUnpaid').value),
+      pickupLocation: $('#sPickup').value.trim(), orderWebhookUrl: $('#sWebhook').value.trim(),
     };
     const file = $('#sWechatQr') && $('#sWechatQr').files[0];
     if (file) {
