@@ -44,6 +44,20 @@ function loadDb() {
     if (typeof db.settings.notice === 'string' && !db.settings.notice.includes('非质量问题不退不换')) {
       db.settings.notice += '小本生意，非质量问题不退不换。';
     }
+    // 已知成本价迁移（只跑一次）：按 seed 里已确认的成本补齐现有商品规格，
+    // 之后店主在后台改/清空成本不会被覆盖。鸭掌分装包数未定，seed 未填成本。
+    if (!db.costSeededV1) {
+      const known = new Map(seed.products.map((sp) => [sp.name,
+        new Map(sp.specs.filter((x) => x.costPrice !== undefined).map((x) => [x.label, x.costPrice]))]));
+      for (const prod of db.products || []) {
+        const byLabel = known.get(prod.name);
+        if (!byLabel) continue;
+        for (const spec of prod.specs || []) {
+          if (spec.costPrice === undefined && byLabel.has(spec.label)) spec.costPrice = byLabel.get(spec.label);
+        }
+      }
+      db.costSeededV1 = true;
+    }
     // 兼容旧数据：单图 image 迁移为多图 images（第一张为封面）
     for (const p of db.products || []) {
       p.images = normalizeImages(p.images, p.image);
@@ -55,6 +69,7 @@ function loadDb() {
       products: seed.products.map((p, i) => ({ id: 'p' + (i + 1), ...p })),
       orders: [],
       nextOrderNo: 1001,
+      costSeededV1: true, // seed 已带已知成本价
     };
     saveDb();
   }
@@ -251,6 +266,9 @@ const productImageUrl = (p) => productImageUrls(p)[0];
 const withImages = (p) => ({ ...p, images: normalizeImages(p.images, p.image),
   image: normalizeImages(p.images, p.image)[0] || null,
   imageUrl: productImageUrl(p), imageUrls: productImageUrls(p) });
+// 顾客端商品：剔除成本价，成本只在店主后台可见
+const publicProduct = (p) => ({ ...withImages(p),
+  specs: (p.specs || []).map(({ costPrice, ...rest }) => rest) });
 
 // ---------- API ----------
 async function handleApi(req, res, url) {
@@ -263,7 +281,7 @@ async function handleApi(req, res, url) {
     const { orderWebhookUrl, ...publicSettings } = db.settings; // webhook 地址含密钥，不下发顾客端
     return sendJson(res, 200, {
       settings: publicSettings,
-      products: db.products.filter((p) => p.onShelf).map(withImages),
+      products: db.products.filter((p) => p.onShelf).map(publicProduct),
     });
   }
 
@@ -302,7 +320,8 @@ async function handleApi(req, res, url) {
         dup.qty += it.qty;
         if (dup.qty > 99) return sendJson(res, 400, { error: '单件商品数量不能超过99' });
       } else {
-        orderItems.push({ productId: p.id, name: p.name, spec: spec.label, price: spec.price, qty: it.qty });
+        orderItems.push({ productId: p.id, name: p.name, spec: spec.label, price: spec.price, qty: it.qty,
+          ...(spec.costPrice !== undefined ? { costPrice: spec.costPrice } : {}) }); // 成本快照，供利润估算
       }
       subtotal += spec.price * it.qty;
     }
@@ -421,6 +440,33 @@ async function handleApi(req, res, url) {
         return sendJson(res, 400, { error: '日期不合法，请选择最近30天内的日期' });
       }
       const valid = db.orders.filter((o) => !['unpaid', 'cancelled'].includes(o.status));
+      // 预估毛利：只算填了成本价的商品（订单成本快照优先，旧单按当前商品规格成本匹配）；
+      // coverage 为有成本数据的商品销售额占全部商品销售额比例。配送费收入、配送人工、包装费不计。
+      const costLookup = new Map();
+      for (const prod of db.products) for (const sp of prod.specs || []) {
+        if (sp.costPrice !== undefined) {
+          costLookup.set(prod.id + '|' + sp.label, sp.costPrice);
+          costLookup.set(prod.name + '|' + sp.label, sp.costPrice);
+        }
+      }
+      const profitOf = (list) => {
+        let itemRevenue = 0, knownRevenue = 0, cost = 0;
+        for (const o of list) for (const it of o.items) {
+          const rev = it.price * it.qty;
+          itemRevenue += rev;
+          const c = it.costPrice !== undefined ? it.costPrice
+            : (costLookup.get(it.productId + '|' + it.spec) ?? costLookup.get(it.name + '|' + it.spec));
+          if (c !== undefined && Number.isFinite(Number(c))) { knownRevenue += rev; cost += Number(c) * it.qty; }
+        }
+        return {
+          grossProfit: round2(knownRevenue - cost),
+          knownRevenue: round2(knownRevenue),
+          itemRevenue: round2(itemRevenue),
+          cost: round2(cost),
+          coverage: itemRevenue ? round2(knownRevenue / itemRevenue * 100) : 0,
+          margin: knownRevenue ? round2((knownRevenue - cost) / knownRevenue * 100) : 0,
+        };
+      };
       const todayOrders = valid.filter((o) => shanghaiDate(new Date(o.createdAt)) === today);
       const sum = (list) => round2(list.reduce((n, o) => n + o.total, 0));
       const rank = (list) => {
@@ -438,24 +484,32 @@ async function handleApi(req, res, url) {
       const byDate = new Map();
       for (const o of valid) {
         const d = shanghaiDate(new Date(o.createdAt));
-        const cur = byDate.get(d) || { orders: 0, revenue: 0 };
-        cur.orders += 1; cur.revenue = round2(cur.revenue + o.total);
+        const cur = byDate.get(d) || { orders: 0, revenue: 0, list: [] };
+        cur.orders += 1; cur.revenue = round2(cur.revenue + o.total); cur.list.push(o);
         byDate.set(d, cur);
       }
       const daily = [];
       for (let i = 13; i >= 0; i--) {
         const dt = new Date(Date.UTC(ty, tm - 1, td - i));
         const date = dt.toISOString().slice(0, 10);
-        const cur = byDate.get(date) || { orders: 0, revenue: 0 };
+        const cur = byDate.get(date) || { orders: 0, revenue: 0, list: [] };
         daily.push({
           date, weekday: WEEK[dt.getUTCDay()], orders: cur.orders, revenue: cur.revenue,
           aov: cur.orders ? round2(cur.revenue / cur.orders) : 0,
+          profit: profitOf(cur.list),
         });
       }
       const agg = (list) => {
         const orders = list.reduce((n, d) => n + d.orders, 0);
         const revenue = round2(list.reduce((n, d) => n + d.revenue, 0));
-        return { orders, revenue, aov: orders ? round2(revenue / orders) : 0 };
+        const knownRevenue = round2(list.reduce((n, d) => n + d.profit.knownRevenue, 0));
+        const itemRevenue = round2(list.reduce((n, d) => n + d.profit.itemRevenue, 0));
+        const grossProfit = round2(list.reduce((n, d) => n + d.profit.grossProfit, 0));
+        return { orders, revenue, aov: orders ? round2(revenue / orders) : 0,
+          profit: { grossProfit, knownRevenue, itemRevenue,
+            cost: round2(knownRevenue - grossProfit),
+            coverage: itemRevenue ? round2(knownRevenue / itemRevenue * 100) : 0,
+            margin: knownRevenue ? round2(grossProfit / knownRevenue * 100) : 0 } };
       };
       const yesterday = daily[daily.length - 2];
       const last7 = agg(daily.slice(-7));
@@ -482,7 +536,7 @@ async function handleApi(req, res, url) {
       const selected = {
         date: selectedDate,
         weekday: availableDates[selOffset].weekday,
-        orders: sel.orders, revenue: sel.revenue, aov: sel.aov,
+        orders: sel.orders, revenue: sel.revenue, aov: sel.aov, profit: profitOf(sel.list),
         allOrders: selAll.length,
         prevDay: { date: dateAtOffset(selOffset + 1).date, orders: selPrev.orders, revenue: selPrev.revenue, aov: selPrev.aov },
         vsPrevDay: cmp(sel, selPrev),
@@ -505,9 +559,11 @@ async function handleApi(req, res, url) {
         daily,
         last7, prev7,
         last7VsPrev7: cmp(last7, prev7),
+        todayProfit: profitOf(todayOrders),
         total: {
           orders: valid.length, revenue: sum(valid),
           aov: valid.length ? round2(sum(valid) / valid.length) : 0,
+          profit: profitOf(valid),
         },
         statusCounts,
         bestsellers: rank(valid),
@@ -629,7 +685,16 @@ function sanitizeProduct(b) {
   const specs = (Array.isArray(b.specs) ? b.specs : [])
     // 价格必须为正数，防后台误填 0/负价被薅羊毛
     .filter((s) => s && s.label && Number(s.price) > 0 && Number(s.price) <= 100000)
-    .map((s) => ({ label: String(s.label).slice(0, 30), price: round2(Number(s.price)) }));
+    .map((s) => {
+      const spec = { label: String(s.label).slice(0, 30), price: round2(Number(s.price)) };
+      // 成本价可选：填了且合法（>=0）才保存，留空表示未知、不参与利润估算
+      const cost = Number(s.costPrice);
+      if (s.costPrice !== undefined && s.costPrice !== null && s.costPrice !== '' &&
+          Number.isFinite(cost) && cost >= 0 && cost <= 100000) {
+        spec.costPrice = Math.round(cost * 10000) / 10000;
+      }
+      return spec;
+    });
   if (!b.name || !specs.length) { const e = new Error('商品名和至少一个规格必填'); e.status = 400; throw e; }
   return {
     name: String(b.name).slice(0, 60),
