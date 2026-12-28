@@ -401,8 +401,25 @@ async function handleApi(req, res, url) {
       });
     }
     // 数据看板：今日订单/营业额/客单价 + 爆款排行（待付款/已取消不计入营业额与排行）
+    // 可选 ?date=YYYY-MM-DD 查看最近30天内某一天（上海时区），默认今天
     if (pathname === '/api/admin/stats' && method === 'GET') {
       const today = shanghaiDate(new Date());
+      const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const [ty, tm, td] = today.split('-').map(Number);
+      const dateAtOffset = (offset) => {
+        const dt = new Date(Date.UTC(ty, tm - 1, td - offset));
+        return { date: dt.toISOString().slice(0, 10), weekday: WEEK[dt.getUTCDay()] };
+      };
+      const availableDates = Array.from({ length: 30 }, (_, i) => dateAtOffset(i));
+      const selectedDate = url.searchParams.get('date') || today;
+      const selMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(selectedDate);
+      const selDt = selMatch && new Date(Date.UTC(+selMatch[1], +selMatch[2] - 1, +selMatch[3]));
+      const selValid = selDt && selDt.toISOString().slice(0, 10) === selectedDate;
+      const selOffset = selValid
+        ? Math.round((Date.UTC(ty, tm - 1, td) - selDt.getTime()) / 86400000) : -1;
+      if (!selValid || selOffset < 0 || selOffset > 29) {
+        return sendJson(res, 400, { error: '日期不合法，请选择最近30天内的日期' });
+      }
       const valid = db.orders.filter((o) => !['unpaid', 'cancelled'].includes(o.status));
       const todayOrders = valid.filter((o) => shanghaiDate(new Date(o.createdAt)) === today);
       const sum = (list) => round2(list.reduce((n, o) => n + o.total, 0));
@@ -418,7 +435,6 @@ async function handleApi(req, res, url) {
       const statusCounts = {};
       for (const o of db.orders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
       // 近14天每日明细（上海时区，含今天；待付款/已取消不计）
-      const [ty, tm, td] = today.split('-').map(Number);
       const byDate = new Map();
       for (const o of valid) {
         const d = shanghaiDate(new Date(o.createdAt));
@@ -426,7 +442,6 @@ async function handleApi(req, res, url) {
         cur.orders += 1; cur.revenue = round2(cur.revenue + o.total);
         byDate.set(d, cur);
       }
-      const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
       const daily = [];
       for (let i = 13; i >= 0; i--) {
         const dt = new Date(Date.UTC(ty, tm - 1, td - i));
@@ -450,8 +465,40 @@ async function handleApi(req, res, url) {
         revenueDiff: round2(cur.revenue - prev.revenue),
         revenuePct: prev.revenue ? round2((cur.revenue - prev.revenue) / prev.revenue * 100) : null,
       });
+      // 选中日期明细：订单数/营业额/客单价/爆款只算有效单（不含待付款/已取消），
+      // 订单清单列出当天全部订单并标状态，方便店主核对未付款/已取消单
+      const dayAgg = (date) => {
+        const list = valid.filter((o) => shanghaiDate(new Date(o.createdAt)) === date);
+        const revenue = sum(list);
+        return { orders: list.length, revenue, aov: list.length ? round2(revenue / list.length) : 0, list };
+      };
+      const sel = dayAgg(selectedDate);
+      const selPrev = dayAgg(dateAtOffset(selOffset + 1).date);
+      const selAll = db.orders
+        .filter((o) => shanghaiDate(new Date(o.createdAt)) === selectedDate)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const selStatusCounts = {};
+      for (const o of selAll) selStatusCounts[o.status] = (selStatusCounts[o.status] || 0) + 1;
+      const selected = {
+        date: selectedDate,
+        weekday: availableDates[selOffset].weekday,
+        orders: sel.orders, revenue: sel.revenue, aov: sel.aov,
+        allOrders: selAll.length,
+        prevDay: { date: dateAtOffset(selOffset + 1).date, orders: selPrev.orders, revenue: selPrev.revenue, aov: selPrev.aov },
+        vsPrevDay: cmp(sel, selPrev),
+        statusCounts: selStatusCounts,
+        bestsellers: rank(sel.list),
+        orderList: selAll.slice(0, 200).map((o) => ({
+          id: o.id, orderNo: o.orderNo, createdAt: o.createdAt,
+          name: o.name, phone: o.phone, fulfillment: o.fulfillment,
+          status: o.status, total: o.total, deliveryFee: o.deliveryFee,
+          items: o.items.map((i) => ({ name: i.name, spec: i.spec, qty: i.qty, price: i.price })),
+        })),
+      };
       return sendJson(res, 200, {
         date: today,
+        availableDates,
+        selected,
         today: daily[daily.length - 1],
         yesterday,
         todayVsYesterday: cmp(daily[daily.length - 1], yesterday),
