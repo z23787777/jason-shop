@@ -74,6 +74,9 @@
   .status{padding:2px 9px;border-radius:999px;font-size:11.5px;background:#fef3c7;color:#92400e}
   .status.confirmed{background:#dbeafe;color:#1e40af}.status.delivering{background:#e0e7ff;color:#3730a3}
   .status.done{background:#d1fae5;color:#065f46}.status.cancelled{background:#fee2e2;color:#991b1b}
+  .status.unpaid{background:#dc2626;color:#fff;font-weight:700}
+  tr.unpaid-row{background:#fef2f2}
+  .unpaid-note{color:#dc2626;font-weight:700;font-size:12px}
   .form-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
   .thumb{width:56px;height:56px;object-fit:contain;border-radius:8px;background:#f9fafb}
   .owner-link{color:#fff;opacity:.75;font-size:12px;text-decoration:none}
@@ -568,12 +571,12 @@ function openCheckout() {
     <label>备注（可选）</label><input id="fNote" placeholder="比如：放门口、少辣">
     <div id="totals"></div>
     <button class="btn" style="width:100%;margin-top:16px;padding:13px" id="submitOrder" onclick="submitOrder()">提交订单</button>
-    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后请扫码付款并备注订单号，店主核对到账后开始采购。确认下单后订单不可取消，请确认好再提交。小本生意，非质量问题不退不换。</p>`;
+    <p style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.7">提交后请尽快扫码付款并备注订单号，超时未付款自动取消；店主核对到账后开始采购，确认采购后订单不可取消，请确认好再提交。小本生意，非质量问题不退不换。</p>`;
   $('#drawer').classList.add('open');
   refreshFee();
 }
 window.chgQty = (idx, d) => { cart[idx].qty += d; if (cart[idx].qty <= 0) cart.splice(idx, 1); updateCartBar(); cart.length ? openCheckout() : closeDrawer(); };
-window.closeDrawer = () => { $('#drawer').classList.remove('open'); if (savedCart) { cart = savedCart; savedCart = null; updateCartBar(); } };
+window.closeDrawer = () => { clearInterval(window._payTimer); $('#drawer').classList.remove('open'); if (savedCart) { cart = savedCart; savedCart = null; updateCartBar(); } };
 $('#drawer').onclick = (e) => { if (e.target.id === 'drawer') closeDrawer(); };
 window.refreshFee = () => {
   const s = shop.settings, sub = cartSubtotal();
@@ -592,6 +595,7 @@ window.refreshFee = () => {
 };
 // ---------- 订单进度查询（手机号 + 订单号） ----------
 const CUSTOMER_STATUS = {
+  unpaid: ['待付款', '还没付款哦：请扫码付款并备注订单号，店主核对到账后开始采购。超时未付款订单会自动取消。'],
   pending: ['待确认', '店主核对到账后开始采购，请先扫码付款并备注订单号。'],
   confirmed: ['采购中', '已确认，店主正在极速采购分装。'],
   delivering: ['配送中', '正在配送，请留意电话。'],
@@ -616,20 +620,36 @@ window.doLookup = async () => {
     const { order } = await api('/api/orders/lookup', { method: 'POST', body: JSON.stringify({ phone, orderNo }) });
     try { localStorage.setItem('jasonShopLastLookup', JSON.stringify({ phone, orderNo: order.orderNo })); } catch {}
     const pickup = order.fulfillment === 'pickup';
-    const label = order.status === 'delivering' && pickup ? '待自提' : CUSTOMER_STATUS[order.status][0];
-    const desc = order.status === 'delivering' && pickup ? '已分装好，可以按约定时间自提。' : CUSTOMER_STATUS[order.status][1];
-    const steps = ['待确认', '采购中', pickup ? '待自提' : '配送中', '已完成'];
-    const idx = { pending: 0, confirmed: 1, delivering: 2, done: 3 }[order.status];
+    const label = order.status === 'delivering' && pickup ? '待自提' : (CUSTOMER_STATUS[order.status] || [order.status, ''])[0];
+    let desc = order.status === 'delivering' && pickup ? '已分装好，可以按约定时间自提。' : (CUSTOMER_STATUS[order.status] || ['', ''])[1];
+    if (order.status === 'cancelled' && order.cancelReason) desc = order.cancelReason + '。如已付款请联系店主核对。';
+    const steps = ['待付款', '采购中', pickup ? '待自提' : '配送中', '已完成'];
+    const idx = { unpaid: 0, pending: 0, confirmed: 1, delivering: 2, done: 3 }[order.status];
     $('#lkResult').innerHTML = `
-      <div class="hint ${order.status === 'cancelled' ? 'warn' : ''}" style="margin-top:16px">
+      <div class="hint ${['cancelled', 'unpaid'].includes(order.status) ? 'warn' : ''}" style="margin-top:16px">
         <b>订单 #${order.orderNo} · ${esc(label)}</b><br>${desc}<br>
+        ${order.status === 'unpaid' ? `<b id="payCountdown" style="color:#dc2626"></b><br>` : ''}
         <span style="color:#6b7280">${new Date(order.createdAt).toLocaleString('zh-CN')} 下单 · ${pickup ? '自提' : '配送'}${order.note ? ' · ' + order.note : ''}</span>
       </div>
       ${order.status !== 'cancelled' ? `<div class="order-steps">${steps.map((t, i) =>
         `<div class="os ${i <= idx ? 'done' : ''}">${t}</div>`).join('')}</div>` : ''}
       ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>
+      ${order.status === 'unpaid' ? `<div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:200px;max-width:80%;border-radius:12px"><div class="hint">扫码付款 ${money(order.total)}，备注订单号 #${order.orderNo}</div></div>` : ''}
       ${wechatQrHtml()}`;
+    // 待付款倒计时（按服务端截止时间与服务端当前时间的差校准本机时钟）
+    clearInterval(window._payTimer);
+    if (order.status === 'unpaid' && order.paymentDeadlineAt) {
+      const skew = Date.now() - new Date(order.serverNow || Date.now()).getTime();
+      const tick = () => {
+        const el = $('#payCountdown'); if (!el) return clearInterval(window._payTimer);
+        const left = new Date(order.paymentDeadlineAt).getTime() - (Date.now() - skew);
+        el.textContent = left > 0
+          ? `请在 ${Math.floor(left / 60000)} 分 ${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')} 秒内付款，超时自动取消`
+          : '已超时，订单即将自动取消，请重新查询确认';
+      };
+      tick(); window._payTimer = setInterval(tick, 1000);
+    }
   } catch (e) { toast(e.message); }
 };
 window.submitOrder = async () => {
@@ -651,9 +671,10 @@ window.submitOrder = async () => {
     try { localStorage.setItem('jasonShopLastOrder', JSON.stringify(cart)); } catch {}
     try { localStorage.setItem('jasonShopLastLookup', JSON.stringify({ phone: $('#fPhone').value.trim(), orderNo: order.orderNo })); } catch {}
     cart = []; savedCart = null; updateCartBar(); refreshReorderBtn();
-    $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
-      <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
-      请扫码付款，付款时备注订单号 #${order.orderNo}。店主核对到账后开始采购，订单不可取消。小本生意，非质量问题不退不换。</div>
+    const cancelMins = (shop && shop.settings && shop.settings.unpaidCancelMinutes) || 30;
+    $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功 · 待付款</h2>
+      <div class="hint warn">订单号 #${order.orderNo}，合计 ${money(order.total)}，状态：待付款。<br>
+      请在 ${cancelMins} 分钟内扫码付款，付款时备注订单号 #${order.orderNo}；超时未付款订单自动取消。店主核对到账后开始采购，确认采购后订单不可取消。小本生意，非质量问题不退不换。</div>
       ${order.items.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
       <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
       <div class="hint">查进度：点页面右上角「查订单」，输入下单手机号 + 订单号 #${order.orderNo}，随时看采购/配送状态。</div>
@@ -669,7 +690,12 @@ window.submitOrder = async () => {
 const isAdminPage = location.pathname === '/admin';
 let adminData = null, adminTab = 'orders', editingId = null;
 let formImages = [], formImagesFor = undefined; // 商品表单多图（第一张封面，最多6张）
-const STATUS = { pending: '待确认', confirmed: '已确认', delivering: '配送中', done: '已完成', cancelled: '已取消' };
+const STATUS = { unpaid: '待付款', pending: '待确认', confirmed: '采购中', delivering: '配送中', done: '已完成', cancelled: '已取消' };
+let orderFilter = 'all';
+const elapsedText = (o) => {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(o.createdAt).getTime()) / 60000));
+  return mins < 60 ? `已下单 ${mins} 分钟` : `已下单 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分钟`;
+};
 
 async function initAdmin() {
   $('#storefront').style.display = 'none';
@@ -697,27 +723,45 @@ window.doLogout = async () => { await api('/api/admin/logout', { method: 'POST' 
 async function reloadAdmin() { adminData = await api('/api/admin/data'); renderAdmin(); }
 
 function renderAdmin() {
-  const pending = adminData.orders.filter((o) => o.status === 'pending').length;
+  const unpaid = adminData.orders.filter((o) => o.status === 'unpaid').length;
+  const pending = unpaid;
   $('#admin').innerHTML = `
     <div class="admin-tabs">
-      ${[['orders', `订单管理${pending ? '（' + pending + '待确认）' : ''}`], ['stats', '数据看板'], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
+      ${[['orders', `订单管理${pending ? '（' + pending + '待付款）' : ''}`], ['stats', '数据看板'], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
         .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${esc(label)}</button>`).join('')}
       <span style="flex:1"></span><button class="btn ghost small" onclick="doLogout()">退出登录</button>
     </div><div id="adminBody"></div>`;
   ({ orders: renderOrders, stats: renderStats, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
 }
 function renderOrders() {
-  $('#adminBody').innerHTML = adminData.orders.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
-    ${adminData.orders.map((o) => `<tr>
-      <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}</td>
+  const counts = {};
+  for (const o of adminData.orders) counts[o.status] = (counts[o.status] || 0) + 1;
+  const filters = [['all', '全部'], ...Object.entries(STATUS)]
+    .map(([k, v]) => `<button class="cat ${orderFilter === k ? 'active' : ''}" onclick="orderFilter='${k}';renderAdmin()">${v}${k === 'all' ? ' ' + adminData.orders.length : ' ' + (counts[k] || 0)}</button>`).join('');
+  const list = orderFilter === 'all' ? adminData.orders : adminData.orders.filter((o) => o.status === orderFilter);
+  const cancelMins = (adminData.settings && adminData.settings.unpaidCancelMinutes) || 30;
+  const actions = (o) => {
+    // 未付款只能核对到账确认采购或取消，不能直接配送/完成
+    if (['unpaid', 'pending'].includes(o.status)) return `
+      <button class="btn small" style="margin:2px" onclick="setStatus('${o.id}','confirmed')">核对到账，确认采购</button>
+      <button class="btn ghost small" style="margin:2px" onclick="setStatus('${o.id}','cancelled')">取消订单</button>`;
+    const next = { confirmed: [['delivering', '配送中'], ['done', '已完成'], ['cancelled', '已取消']],
+      delivering: [['done', '已完成'], ['cancelled', '已取消']],
+      done: [['delivering', '改回配送中']], cancelled: [['unpaid', '改回待付款']] }[o.status] || [];
+    return next.map(([k, v]) => `<button class="btn ghost small" style="margin:2px" onclick="setStatus('${o.id}','${k}')">${v}</button>`).join('');
+  };
+  $('#adminBody').innerHTML = `<div class="admin-tabs">${filters}</div>` + (list.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
+    ${list.map((o) => `<tr class="${o.status === 'unpaid' ? 'unpaid-row' : ''}">
+      <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}<br><span style="color:#6b7280">${elapsedText(o)}</span></td>
       <td>${esc(o.name)}<br>${esc(o.phone)}<br><span style="color:#6b7280">${esc(o.address || '')}${o.note ? '<br>备注：' + esc(o.note) : ''}</span></td>
       <td>${o.items.map((i) => `${esc(i.name)}（${esc(i.spec)}）×${i.qty}`).join('<br>')}</td>
       <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
-      <td><span class="status ${o.status}">${STATUS[o.status]}</span></td>
-      <td>${Object.entries(STATUS).filter(([k]) => k !== o.status)
-        .map(([k, v]) => `<button class="btn ghost small" style="margin:2px" onclick="setStatus('${o.id}','${k}')">${v}</button>`).join('')}</td>
+      <td><span class="status ${o.status}">${STATUS[o.status] || o.status}</span>
+        ${o.status === 'unpaid' ? `<div class="unpaid-note">未付款，${cancelMins}分钟未付自动取消</div>` : ''}
+        ${o.cancelReason ? `<div style="color:#6b7280;font-size:12px">${esc(o.cancelReason)}</div>` : ''}</td>
+      <td>${actions(o)}</td>
     </tr>`).join('')}</table>`
-    : '<div class="form-card">还没有订单。把小店链接或二维码发给顾客，订单会出现在这里。</div>';
+    : '<div class="form-card">这个状态下还没有订单。</div>');
 }
 window.setStatus = async (id, status) => {
   await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status }) });
@@ -733,7 +777,7 @@ async function renderStats() {
         : '<p style="color:#6b7280">暂无订单数据。</p>'}</div>`;
     $('#adminBody').innerHTML = `
       <div class="stat-grid">
-        <div class="stat-card"><small>今日订单（${st.date}，不含已取消）</small><b>${st.today.orders} 单</b></div>
+        <div class="stat-card"><small>今日订单（${st.date}，不含待付款/已取消）</small><b>${st.today.orders} 单</b></div>
         <div class="stat-card"><small>今日营业额</small><b>${money(st.today.revenue)}</b></div>
         <div class="stat-card"><small>今日客单价</small><b>${money(st.today.aov)}</b></div>
         <div class="stat-card"><small>累计订单 / 营业额</small><b>${st.total.orders} 单 · ${money(st.total.revenue)}</b></div>
@@ -742,12 +786,12 @@ async function renderStats() {
       </div>
       ${rankTable('爆款排行（累计，按卖出份数）', st.bestsellers)}
       ${rankTable('今日爆款', st.todayBestsellers)}
-      <p style="font-size:12.5px;color:#6b7280">已取消订单不计入营业额、客单价和排行；营业额为订单合计（含配送费），不是利润。</p>`;
+      <p style="font-size:12.5px;color:#6b7280">待付款和已取消订单不计入营业额、客单价和排行；营业额为订单合计（含配送费），不是利润。</p>`;
   } catch (e) { $('#adminBody').innerHTML = `<div class="form-card">${e.message}</div>`; }
 }
 async function renderPurchase() {
   const { list } = await api('/api/admin/purchase-list');
-  $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（待确认+已确认订单汇总）</h3>
+  $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（已核对到账、采购中订单汇总）</h3>
     ${list.length ? list.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）</span><b>×${i.qty}</b></div>`).join('')
       : '<p style="color:#6b7280">暂无待采购商品。</p>'}
     <p style="font-size:12.5px;color:#6b7280;margin-top:10px">照着这张清单去山姆极速达下单采购，拆分小包后配送。</p></div>`;
@@ -830,6 +874,7 @@ function renderSettings() {
     <label>最低起送（元）</label><input id="sMin" type="number" step="0.1" value="${s.minOrder}">
     <label>满额免配送费（元）</label><input id="sFree" type="number" step="0.1" value="${s.freeDeliveryOver}">
     <label>配送费（元）</label><input id="sFee" type="number" step="0.1" value="${s.deliveryFee}">
+    <label>待付款超时自动取消（分钟，1-1440）</label><input id="sUnpaid" type="number" step="1" min="1" max="1440" value="${s.unpaidCancelMinutes || 30}">
     <label>店铺公告</label><textarea id="sNotice" rows="3">${esc(s.notice)}</textarea>
     <label>店主微信二维码（显示在首页底部和下单成功页：加店主微信进群，每周福利/新品优先；不上传则不显示）</label>
     <input type="file" id="sWechatQr" accept="image/jpeg,image/png,image/webp">
@@ -840,7 +885,7 @@ window.saveSettings = async () => {
   try {
     const body = {
       shopName: $('#sName').value, area: $('#sArea').value, notice: $('#sNotice').value,
-      minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value),
+      minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value), unpaidCancelMinutes: Number($('#sUnpaid').value),
     };
     const file = $('#sWechatQr') && $('#sWechatQr').files[0];
     if (file) {
