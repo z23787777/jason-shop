@@ -159,6 +159,24 @@
   .spec.active{border-width:2px}
   .anchor{font-size:11.5px;color:#6b7280;margin-top:3px}
   .anchor b{color:#92400e}
+  .wechat-box{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:16px;padding:18px;text-align:center;margin:16px 0}
+  .wechat-box h3{font-size:16px;color:#065f46;margin-bottom:6px}
+  .wechat-box p{font-size:12.5px;color:#4b5563;line-height:1.7}
+  .wechat-box img{width:200px;max-width:72%;border-radius:12px;margin:10px auto 4px;display:block;background:#fff}
+  .order-steps{display:flex;align-items:flex-start;margin:18px 0 6px}
+  .order-steps .os{flex:1;text-align:center;font-size:12px;color:#9ca3af;position:relative;padding-top:20px}
+  .order-steps .os:before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:13px;height:13px;border-radius:50%;background:#e5e7eb;z-index:1}
+  .order-steps .os:after{content:"";position:absolute;top:12px;left:-50%;width:100%;height:2px;background:#e5e7eb}
+  .order-steps .os:first-child:after{display:none}
+  .order-steps .os.done{color:#065f46;font-weight:700}
+  .order-steps .os.done:before{background:#059669}
+  .order-steps .os.done:after{background:#059669}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+  .stat-card{background:#fff;border-radius:14px;padding:16px}
+  .stat-card small{color:#6b7280;font-size:12px}
+  .stat-card b{display:block;font-size:24px;margin-top:5px;color:#0f766e}
+  .promo .first-badge{display:inline-block;background:#ea580c;color:#fff;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;margin-bottom:7px}
+  .promo .promo-cta{display:inline-block;background:#ea580c;color:#fff;font-weight:700;font-size:13px;padding:8px 16px;border-radius:999px;margin-top:9px}
   @media(max-width:640px){.steps{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.card img{height:120px}}
 </style>
 </head>
@@ -167,7 +185,7 @@
   <div><h1 id="shopName">Jason精选小店·舜泰零食分装</h1><div class="sub" id="shopSub"></div></div>
   <div class="spacer"></div>
   <a class="owner-link" href="/admin" id="ownerLink">店主入口</a>
-  <button class="cart-btn" id="reorderBtn" style="display:none;margin-right:8px" onclick="reorder()">再来一单</button><button class="cart-btn" id="cartBtn">购物车（0）</button>
+  <button class="cart-btn" id="lookupBtn" style="margin-right:8px" onclick="openLookup()">查订单</button><button class="cart-btn" id="reorderBtn" style="display:none;margin-right:8px" onclick="reorder()">再来一单</button><button class="cart-btn" id="cartBtn">购物车（0）</button>
 </div></header>
 
 <main id="storefront">
@@ -212,7 +230,8 @@
   </div>
   <div class="section-head" id="allSection"><h2>全部商品</h2><span id="allCount"></span></div>
   <div class="grid" id="grid"></div>
-  <p style="text-align:center;color:#6b7280;font-size:12.5px;margin-top:22px">扫码进店 · 舜泰广场周边当天送达</p>
+  <div id="wechatFooter"></div>
+  <p style="text-align:center;color:#6b7280;font-size:12.5px;margin-top:22px">扫码进店 · 舜泰广场周边当天送达 · 个人代购分装服务，与山姆会员店无隶属关系</p>
 </main>
 
 <main id="admin" style="display:none"></main>
@@ -246,6 +265,15 @@ const isWhole = (label) => /原装|未拆/.test(label);
 const hasWhole = (p) => p.specs.some((x) => isWhole(x.label));
 const hasSplit = (p) => p.specs.some((x) => !isWhole(x.label));
 
+// 店主微信二维码（后台店铺设置里上传，未上传则整块不显示）
+function wechatQrHtml() {
+  const qr = shop && shop.settings && shop.settings.wechatQr;
+  if (!qr) return '';
+  return `<div class="wechat-box"><h3>加店主微信进群</h3>
+    <p>每周福利 / 新品优先通知，拼单、团购消息群里先发。</p>
+    <img src="${qr}" alt="店主微信二维码"><p>长按识别或扫码添加</p></div>`;
+}
+
 // ---------- 顾客端 ----------
 async function loadShop() {
   shop = await api('/api/shop');
@@ -265,6 +293,7 @@ async function loadShop() {
   $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${c}"><span class="ico">${icons[c] || '🛍️'}</span>${c}</button>`).join('');
   document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
   $('#hotKw').innerHTML = ['鸭掌','牛肉饼干','棉柔巾','洗衣液','芝士夹心','海盐苏打','整箱原装'].map((k) => `<button onclick="hotSearch('${k}')">${k}</button>`).join(' ');
+  const wf = $('#wechatFooter'); if (wf) wf.innerHTML = wechatQrHtml();
   renderHome(); renderProducts(); refreshReorderBtn();
 }
 function renderHome() {
@@ -274,10 +303,13 @@ function renderHome() {
     <img src="${p.imageUrl}" alt="${p.name}"><div class="hb">${p.tag ? `<span class="badge hot">${p.tag}</span>` : ''}
     <b>${p.name}</b><span class="hp">${money(p.specs[0].price)}</span> <small>/ ${p.specs[0].label} 起</small></div></div>`).join('');
   const promo = shop.products.find((p) => /尝鲜/.test(p.name)) || shop.products.find((p) => /组合|全家福/.test(p.name));
+  const s = shop.settings;
   $('#promoSlot').innerHTML = promo ? `<div class="promo" onclick="openDetail('${promo.id}')">
     <img src="${promo.imageUrl}" alt="${promo.name}"><div>
-    <h3>新人先尝鲜 · ${promo.name}</h3><p>${promo.desc} 第一次买不知道选啥，先来一份尝鲜，好吃再回购整箱。</p>
-    <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${promo.specs[0].label} · 点开看看</small></div>
+    <span class="first-badge">首单推荐 · 第一次买先尝这个</span>
+    <h3>${promo.name}，一次尝遍爆款</h3><p>${promo.desc} 不用囤整箱，好吃再回购分装或整箱原装。配送¥${s.minOrder}起送、满¥${s.freeDeliveryOver}免配送费，可加几小包凑单；自提不限金额。</p>
+    <div class="pp">${money(promo.specs[0].price)} <small style="font-size:12px;color:#7c2d12;font-weight:400">/ ${promo.specs[0].label}</small></div>
+    <span class="promo-cta">点开看看 · 立即尝鲜</span>
     </div></div>` : '';
 }
 function packCount(label) { const m = String(label).match(/(\d+)\s*(小包|粒|根|支|包|卷|袋|块|瓶)/); return m ? Number(m[1]) : 1; }
@@ -509,6 +541,48 @@ window.refreshFee = () => {
     <div class="total-row grand"><span>合计</span><span>${money(sub + fee)}</span></div>`;
   $('#submitOrder').disabled = !pickup && sub < s.minOrder;
 };
+// ---------- 订单进度查询（手机号 + 订单号） ----------
+const CUSTOMER_STATUS = {
+  pending: ['待确认', '店主核对到账后开始采购，请先扫码付款并备注订单号。'],
+  confirmed: ['采购中', '已确认，店主正在极速采购分装。'],
+  delivering: ['配送中', '正在配送，请留意电话。'],
+  done: ['已完成', '订单已完成，好吃欢迎再来一单。'],
+  cancelled: ['已取消', '这笔订单已取消，如有疑问请联系店主。'],
+};
+window.openLookup = () => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('jasonShopLastLookup') || '{}'); } catch {}
+  $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>查订单进度</h2>
+    <p style="font-size:13px;color:#6b7280;line-height:1.7">输入下单时填的手机号和订单号，就能看到采购/配送进度，不用等店主回复。</p>
+    <label>下单手机号</label><input id="lkPhone" inputmode="tel" placeholder="下单时填的手机号" value="${saved.phone || ''}">
+    <label>订单号</label><input id="lkNo" inputmode="numeric" placeholder="比如 1001" value="${saved.orderNo || ''}">
+    <button class="btn" style="width:100%;margin-top:16px;padding:13px" onclick="doLookup()">查询进度</button>
+    <div id="lkResult"></div>`;
+  $('#drawer').classList.add('open');
+};
+window.doLookup = async () => {
+  const phone = $('#lkPhone').value.trim(), orderNo = $('#lkNo').value.trim();
+  if (!phone || !orderNo) return toast('请填写手机号和订单号');
+  try {
+    const { order } = await api('/api/orders/lookup', { method: 'POST', body: JSON.stringify({ phone, orderNo }) });
+    try { localStorage.setItem('jasonShopLastLookup', JSON.stringify({ phone, orderNo: order.orderNo })); } catch {}
+    const pickup = order.fulfillment === 'pickup';
+    const label = order.status === 'delivering' && pickup ? '待自提' : CUSTOMER_STATUS[order.status][0];
+    const desc = order.status === 'delivering' && pickup ? '已分装好，可以按约定时间自提。' : CUSTOMER_STATUS[order.status][1];
+    const steps = ['待确认', '采购中', pickup ? '待自提' : '配送中', '已完成'];
+    const idx = { pending: 0, confirmed: 1, delivering: 2, done: 3 }[order.status];
+    $('#lkResult').innerHTML = `
+      <div class="hint ${order.status === 'cancelled' ? 'warn' : ''}" style="margin-top:16px">
+        <b>订单 #${order.orderNo} · ${label}</b><br>${desc}<br>
+        <span style="color:#6b7280">${new Date(order.createdAt).toLocaleString('zh-CN')} 下单 · ${pickup ? '自提' : '配送'}${order.note ? ' · ' + order.note : ''}</span>
+      </div>
+      ${order.status !== 'cancelled' ? `<div class="order-steps">${steps.map((t, i) =>
+        `<div class="os ${i <= idx ? 'done' : ''}">${t}</div>`).join('')}</div>` : ''}
+      ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div>
+      ${wechatQrHtml()}`;
+  } catch (e) { toast(e.message); }
+};
 window.submitOrder = async () => {
   try {
     const pickup = document.querySelector('input[name=ful]:checked').value === 'pickup';
@@ -520,12 +594,15 @@ window.submitOrder = async () => {
       items: cart,
     })});
     try { localStorage.setItem('jasonShopLastOrder', JSON.stringify(cart)); } catch {}
+    try { localStorage.setItem('jasonShopLastLookup', JSON.stringify({ phone: $('#fPhone').value.trim(), orderNo: order.orderNo })); } catch {}
     cart = []; savedCart = null; updateCartBar(); refreshReorderBtn();
     $('#panel').innerHTML = `<button class="close-x" onclick="closeDrawer()">×</button><h2>下单成功</h2>
       <div class="hint">订单号 #${order.orderNo}，合计 ${money(order.total)}。<br>
       请扫码付款，付款时备注订单号 #${order.orderNo}。店主核对到账后开始采购，订单不可取消。</div>
       ${order.items.map((i) => `<div class="cart-item"><span>${i.name}（${i.spec}）×${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
-      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>`;
+      <div class="total-row grand"><span>合计（含配送费${money(order.deliveryFee)}）</span><span>${money(order.total)}</span></div><div style="text-align:center;margin-top:14px"><img src="/pay-qr.png" alt="微信经营收款码" style="width:220px;max-width:80%;border-radius:12px"><div class="hint">长按识别或扫码付款，备注订单号 #${order.orderNo}</div></div>
+      <div class="hint">查进度：点页面右上角「查订单」，输入下单手机号 + 订单号 #${order.orderNo}，随时看采购/配送状态。</div>
+      ${wechatQrHtml()}`;
   } catch (e) { toast(e.message); }
 };
 
@@ -538,6 +615,7 @@ async function initAdmin() {
   $('#storefront').style.display = 'none';
   $('#admin').style.display = 'block';
   $('#cartBtn').style.display = 'none';
+  const lk = $('#lookupBtn'); if (lk) lk.style.display = 'none';
   $('#ownerLink').textContent = '返回小店';
   $('#ownerLink').href = '/';
   try { adminData = await api('/api/admin/data'); renderAdmin(); }
@@ -562,11 +640,11 @@ function renderAdmin() {
   const pending = adminData.orders.filter((o) => o.status === 'pending').length;
   $('#admin').innerHTML = `
     <div class="admin-tabs">
-      ${[['orders', `订单管理${pending ? '（' + pending + '待确认）' : ''}`], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
+      ${[['orders', `订单管理${pending ? '（' + pending + '待确认）' : ''}`], ['stats', '数据看板'], ['purchase', '采购清单'], ['products', '商品管理'], ['settings', '店铺设置']]
         .map(([k, label]) => `<button class="cat ${adminTab === k ? 'active' : ''}" onclick="adminTab='${k}';renderAdmin()">${label}</button>`).join('')}
       <span style="flex:1"></span><button class="btn ghost small" onclick="doLogout()">退出登录</button>
     </div><div id="adminBody"></div>`;
-  ({ orders: renderOrders, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
+  ({ orders: renderOrders, stats: renderStats, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
 }
 function renderOrders() {
   $('#adminBody').innerHTML = adminData.orders.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
@@ -585,6 +663,28 @@ window.setStatus = async (id, status) => {
   await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status }) });
   toast('订单状态已更新'); reloadAdmin();
 };
+async function renderStats() {
+  $('#adminBody').innerHTML = '<div class="form-card">正在统计…</div>';
+  try {
+    const st = await api('/api/admin/stats');
+    const rankTable = (title, list) => `<div class="form-card"><h3 style="margin-bottom:10px">${title}</h3>
+      ${list.length ? `<table><tr><th>#</th><th>商品</th><th>卖出份数</th><th>销售额</th></tr>
+        ${list.map((i, n) => `<tr><td>${n + 1}</td><td><b>${i.name}</b></td><td>${i.qty}</td><td>${money(i.revenue)}</td></tr>`).join('')}</table>`
+        : '<p style="color:#6b7280">暂无订单数据。</p>'}</div>`;
+    $('#adminBody').innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-card"><small>今日订单（${st.date}，不含已取消）</small><b>${st.today.orders} 单</b></div>
+        <div class="stat-card"><small>今日营业额</small><b>${money(st.today.revenue)}</b></div>
+        <div class="stat-card"><small>今日客单价</small><b>${money(st.today.aov)}</b></div>
+        <div class="stat-card"><small>累计订单 / 营业额</small><b>${st.total.orders} 单 · ${money(st.total.revenue)}</b></div>
+        <div class="stat-card"><small>累计客单价</small><b>${money(st.total.aov)}</b></div>
+        <div class="stat-card"><small>订单状态分布</small><b style="font-size:15px;line-height:1.7">${Object.entries(STATUS).map(([k, v]) => `${v} ${st.statusCounts[k] || 0}`).join(' · ')}</b></div>
+      </div>
+      ${rankTable('爆款排行（累计，按卖出份数）', st.bestsellers)}
+      ${rankTable('今日爆款', st.todayBestsellers)}
+      <p style="font-size:12.5px;color:#6b7280">已取消订单不计入营业额、客单价和排行；营业额为订单合计（含配送费），不是利润。</p>`;
+  } catch (e) { $('#adminBody').innerHTML = `<div class="form-card">${e.message}</div>`; }
+}
 async function renderPurchase() {
   const { list } = await api('/api/admin/purchase-list');
   $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（待确认+已确认订单汇总）</h3>
@@ -652,14 +752,27 @@ function renderSettings() {
     <label>满额免配送费（元）</label><input id="sFree" type="number" step="0.1" value="${s.freeDeliveryOver}">
     <label>配送费（元）</label><input id="sFee" type="number" step="0.1" value="${s.deliveryFee}">
     <label>店铺公告</label><textarea id="sNotice" rows="3">${s.notice}</textarea>
+    <label>店主微信二维码（显示在首页底部和下单成功页：加店主微信进群，每周福利/新品优先；不上传则不显示）</label>
+    <input type="file" id="sWechatQr" accept="image/jpeg,image/png,image/webp">
+    <div style="margin-top:8px">${s.wechatQr ? `<img src="${s.wechatQr}" alt="店主微信二维码" style="width:160px;border-radius:12px"><label style="font-weight:400"><input type="checkbox" id="sWechatClear" style="width:auto"> 清除已上传的微信二维码</label>` : '<span style="color:#6b7280;font-size:12.5px">尚未上传，顾客端暂不显示微信入口。上传你的微信个人二维码图片后保存即可。</span>'}</div>
     <button class="btn" style="margin-top:14px" onclick="saveSettings()">保存设置</button></div>`;
 }
 window.saveSettings = async () => {
-  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
-    shopName: $('#sName').value, area: $('#sArea').value, notice: $('#sNotice').value,
-    minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value),
-  })});
-  toast('设置已保存，顾客端立即同步'); reloadAdmin();
+  try {
+    const body = {
+      shopName: $('#sName').value, area: $('#sArea').value, notice: $('#sNotice').value,
+      minOrder: Number($('#sMin').value), freeDeliveryOver: Number($('#sFree').value), deliveryFee: Number($('#sFee').value),
+    };
+    const file = $('#sWechatQr') && $('#sWechatQr').files[0];
+    if (file) {
+      const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file); });
+      body.wechatQr = (await api('/api/admin/upload', { method: 'POST', body: JSON.stringify({ dataUrl }) })).url;
+    } else if ($('#sWechatClear') && $('#sWechatClear').checked) {
+      body.wechatQr = '';
+    }
+    await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+    toast('设置已保存，顾客端立即同步'); reloadAdmin();
+  } catch (e) { toast(e.message); }
 };
 
 loadShop().then(() => { if (isAdminPage) initAdmin(); });
