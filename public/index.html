@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="山姆零食日用品分装小包，舜泰广场周边当天送达，¥19.9起订。下单后极速采购分装，只卖独立密封小包，整箱原装也可下单。个人代购分装服务，与山姆会员店无隶属关系。">
+<meta property="og:title" content="Jason精选小店·舜泰零食分装">
+<meta property="og:description" content="山姆零食日用品分装小包，舜泰广场周边当天送达，¥19.9起订。下单后极速采购分装，只卖独立密封小包，整箱原装也可下单。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jason精选小店">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ea580c'/%3E%3Cpath d='M23 24v-3a9 9 0 0 1 18 0v3' fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round'/%3E%3Ctext x='32' y='51' font-size='28' font-family='Arial,sans-serif' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EJ%3C/text%3E%3C/svg%3E">
 <title>Jason精选小店·舜泰零食分装</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -78,6 +85,9 @@
   .status.unpaid{background:#dc2626;color:#fff;font-weight:700}
   tr.unpaid-row{background:#fef2f2}
   .unpaid-note{color:#dc2626;font-weight:700;font-size:12px}
+  .phone-link{color:#0f766e;font-weight:600;text-decoration:none;white-space:nowrap}
+  .phone-link:active{text-decoration:underline}
+  .repeat-tag{display:inline-block;background:#ffedd5;color:#9a3412;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap}
   .form-card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px}
   .thumb{width:56px;height:56px;object-fit:contain;border-radius:8px;background:#f9fafb}
   .owner-link{color:#fff;opacity:.75;font-size:12px;text-decoration:none}
@@ -884,6 +894,23 @@ function renderAdmin() {
     </div><div id="adminBody"></div>`;
   ({ orders: renderOrders, stats: renderStats, purchase: renderPurchase, products: renderAdminProducts, settings: renderSettings })[adminTab]();
 }
+// 顾客电话：点按直接拨号（href 只保留数字和 +，显示文本转义防 XSS）
+const phoneLinkHtml = (phone) => {
+  const dial = String(phone || '').replace(/[^\d+]/g, '');
+  return dial ? `<a class="phone-link" href="tel:${esc(dial)}">${esc(phone)}</a>` : esc(phone || '');
+};
+// 老客标签：按手机号查历史有效订单（待付款/待确认/已取消不算买过），
+// 此前买过 N-1 单则本单标「老客·第N单」；首单不标。
+const repeatTagHtml = (o) => {
+  const norm = (p) => String(p || '').replace(/[\s-]/g, '');
+  const phone = norm(o.phone);
+  if (!phone || !adminData) return '';
+  const prior = adminData.orders.filter((x) => x.id !== o.id && norm(x.phone) === phone &&
+    !['unpaid', 'pending', 'cancelled'].includes(x.status) &&
+    (Number(x.orderNo) < Number(o.orderNo) ||
+      (!(Number(x.orderNo) && Number(o.orderNo)) && new Date(x.createdAt) < new Date(o.createdAt)))).length;
+  return prior >= 1 ? `<span class="repeat-tag">老客·第${prior + 1}单</span>` : '';
+};
 function renderOrders() {
   const counts = {};
   for (const o of adminData.orders) counts[o.status] = (counts[o.status] || 0) + 1;
@@ -904,7 +931,7 @@ function renderOrders() {
   $('#adminBody').innerHTML = `<div class="admin-tabs">${filters}</div>` + (list.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
     ${list.map((o) => `<tr class="${o.status === 'unpaid' ? 'unpaid-row' : ''}">
       <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN')}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}<br><span style="color:#6b7280">${elapsedText(o)}</span></td>
-      <td>${esc(o.name)}<br>${esc(o.phone)}<br><span style="color:#6b7280">${esc(o.address || '')}${o.note ? '<br>备注：' + esc(o.note) : ''}</span></td>
+      <td>${esc(o.name)}${repeatTagHtml(o)}<br>${phoneLinkHtml(o.phone)}<br><span style="color:#6b7280">${esc(o.address || '')}${o.note ? '<br>备注：' + esc(o.note) : ''}</span></td>
       <td>${o.items.map((i) => `${esc(i.name)}（${esc(i.spec)}）×${i.qty}`).join('<br>')}</td>
       <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
       <td><span class="status ${o.status}">${STATUS[o.status] || o.status}</span>
@@ -961,7 +988,7 @@ async function renderStats() {
       ${sel.orderList.length ? `<table><tr><th>订单</th><th>顾客</th><th>商品</th><th>金额</th><th>状态</th></tr>
         ${sel.orderList.map((o) => `<tr class="${o.status === 'unpaid' ? 'unpaid-row' : ''}">
           <td>#${o.orderNo}<br><span style="color:#6b7280">${new Date(o.createdAt).toLocaleString('zh-CN', { hour12: false })}</span><br>${o.fulfillment === 'pickup' ? '自提' : '配送'}</td>
-          <td>${esc(o.name)}<br><span style="color:#6b7280">${esc(o.phone)}</span></td>
+          <td>${esc(o.name)}${repeatTagHtml(o)}<br>${phoneLinkHtml(o.phone)}</td>
           <td>${o.items.map((i) => `${esc(i.name)}（${esc(i.spec)}）×${i.qty}`).join('<br>')}</td>
           <td>${money(o.total)}<br><span style="color:#6b7280">含配送费${money(o.deliveryFee)}</span></td>
           <td><span class="status ${o.status}">${STATUS[o.status] || o.status}</span></td></tr>`).join('')}</table>`
@@ -990,13 +1017,43 @@ async function renderStats() {
       <p style="font-size:12.5px;color:#6b7280">待付款和已取消订单不计入营业额、客单价、排行和毛利；营业额为订单合计（含配送费）。预估毛利=有成本数据的商品销售额−成本，成本覆盖率=有成本商品销售额÷全部商品销售额；未扣配送人工、包装费，配送费收入也不计入毛利，仅供参考。在「商品管理」规格里填成本价后覆盖率会提高。</p>`;
   } catch (e) { $('#adminBody').innerHTML = `<div class="form-card">${e.message}</div>`; }
 }
+let purchaseListCache = [];
 async function renderPurchase() {
   const { list } = await api('/api/admin/purchase-list');
+  purchaseListCache = list;
   $('#adminBody').innerHTML = `<div class="form-card"><h3 style="margin-bottom:10px">采购清单（已核对到账、采购中订单汇总）</h3>
     ${list.length ? list.map((i) => `<div class="cart-item"><span>${esc(i.name)}（${esc(i.spec)}）</span><b>×${i.qty}</b></div>`).join('')
       : '<p style="color:#6b7280">暂无待采购商品。</p>'}
-    <p style="font-size:12.5px;color:#6b7280;margin-top:10px">照着这张清单去山姆极速达下单采购，拆分小包后配送。</p></div>`;
+    <button class="btn" style="margin-top:14px" onclick="copyPurchaseList()" ${list.length ? '' : 'disabled'}>一键复制采购清单</button>
+    <p style="font-size:12.5px;color:#6b7280;margin-top:10px">照着这张清单去山姆极速达下单采购，拆分小包后配送。复制后可粘贴到微信、备忘录对照勾选。</p></div>`;
 }
+window.copyPurchaseList = async () => {
+  const list = purchaseListCache || [];
+  if (!list.length) return toast('暂无待采购商品');
+  const totalQty = list.reduce((n, i) => n + i.qty, 0);
+  const text = `采购清单（${new Date().toLocaleString('zh-CN', { hour12: false })}）\n` +
+    list.map((i) => `- ${i.name}（${i.spec}）×${i.qty}`).join('\n') +
+    `\n共${list.length}项，合计数量${totalQty}（已核对到账、采购中订单汇总）`;
+  // 优先 Clipboard API（需 https/localhost）；失败则用隐藏 textarea 兜底，再不行弹窗手动复制
+  try {
+    if (!navigator.clipboard || !window.isSecureContext) throw new Error('clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    return toast('采购清单已复制，可粘贴到微信/备忘录');
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) return toast('采购清单已复制，可粘贴到微信/备忘录');
+  } catch {}
+  window.prompt('自动复制失败，请长按/全选手动复制采购清单：', text);
+};
 function renderAdminProducts() {
   const editing = adminData.products.find((p) => p.id === editingId);
   const formKey = editingId || 'new';
@@ -1083,7 +1140,10 @@ function renderSettings() {
     <label>店主微信二维码（显示在首页底部和下单成功页：加店主微信进群，每周福利/新品优先；不上传则不显示）</label>
     <input type="file" id="sWechatQr" accept="image/jpeg,image/png,image/webp">
     <div style="margin-top:8px">${s.wechatQr ? `<img src="${s.wechatQr}" alt="店主微信二维码" style="width:160px;border-radius:12px"><label style="font-weight:400"><input type="checkbox" id="sWechatClear" style="width:auto"> 清除已上传的微信二维码</label>` : '<span style="color:#6b7280;font-size:12.5px">尚未上传，顾客端暂不显示微信入口。上传你的微信个人二维码图片后保存即可。</span>'}</div>
-    <button class="btn" style="margin-top:14px" onclick="saveSettings()">保存设置</button></div>`;
+    <button class="btn" style="margin-top:14px" onclick="saveSettings()">保存设置</button></div>
+    <div class="form-card"><h3>数据备份</h3>
+    <p style="font-size:12.5px;color:#6b7280;line-height:1.7;margin:8px 0 12px">下载商品、订单和店铺设置的 JSON 备份（已剔除 webhook 地址等密钥字段）。备份含顾客姓名、电话和地址，请妥善保管、勿外传；建议开业后每周导出一份存到自己电脑。</p>
+    <a class="btn ghost" style="display:inline-block;text-decoration:none" href="/api/admin/backup" download>导出备份</a></div>`;
 }
 window.saveSettings = async () => {
   try {
