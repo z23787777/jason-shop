@@ -58,6 +58,10 @@ function loadDb() {
       }
       db.costSeededV1 = true;
     }
+    // 尝鲜套餐引流款限购迁移：现有线上商品补每单限购1套（后台可改/取消）
+    for (const p of db.products || []) {
+      if (p.name === '尝鲜套餐' && p.maxPerOrder === undefined) p.maxPerOrder = 1;
+    }
     // 兼容旧数据：单图 image 迁移为多图 images（第一张为封面）
     for (const p of db.products || []) {
       p.images = normalizeImages(p.images, p.image);
@@ -302,6 +306,7 @@ async function handleApi(req, res, url) {
     if (!isPickup && address.length < 5) return sendJson(res, 400, { error: '请填写详细配送地址' });
 
     const orderItems = [];
+    const productQty = new Map(); // 同一商品跨规格/拆行累计数量，用于每单限购校验
     let subtotal = 0;
     for (const it of items) {
       const p = db.products.find((x) => x.id === it.productId && x.onShelf);
@@ -314,6 +319,13 @@ async function handleApi(req, res, url) {
       if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 99) {
         return sendJson(res, 400, { error: '商品数量不正确' });
       }
+      // 每单限购（如尝鲜套餐限购1套）：同一商品所有规格/拆行累计，超过直接拒绝
+      const limit = Number.isInteger(p.maxPerOrder) && p.maxPerOrder > 0 ? p.maxPerOrder : 0;
+      const totalQty = (productQty.get(p.id) || 0) + it.qty;
+      if (limit && totalQty > limit) {
+        return sendJson(res, 400, { error: `${p.name}每单限购${limit}套` });
+      }
+      productQty.set(p.id, totalQty);
       // 同一商品同一规格的重复行合并，合并后仍不得超过 99，防拆行绕过上限刷量
       const dup = orderItems.find((x) => x.productId === p.id && x.spec === spec.label);
       if (dup) {
@@ -729,7 +741,10 @@ function sanitizeProduct(b) {
       return spec;
     });
   if (!b.name || !specs.length) { const e = new Error('商品名和至少一个规格必填'); e.status = 400; throw e; }
+  const maxPerOrder = Math.round(Number(b.maxPerOrder));
   return {
+    // 每单限购数量（可选，1-99；留空/0 表示不限购）
+    ...(Number.isFinite(maxPerOrder) && maxPerOrder >= 1 && maxPerOrder <= 99 ? { maxPerOrder } : {}),
     name: String(b.name).slice(0, 60),
     category: String(b.category || '其他').slice(0, 20),
     tag: String(b.tag || '').slice(0, 20),
