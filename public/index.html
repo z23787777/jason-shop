@@ -352,6 +352,21 @@ const hasSplit = (p) => p.specs.some((x) => !isWhole(x.label));
 const perOrderLimit = (p) => (p && Number.isInteger(p.maxPerOrder) && p.maxPerOrder > 0 ? p.maxPerOrder : 0);
 const limitMsg = (p) => `${p.name}每单限购${perOrderLimit(p)}套`;
 const cartQtyOf = (id) => cart.filter((c) => c.productId === id).reduce((n, c) => n + c.qty, 0);
+const isMaxed = (p) => { const limit = perOrderLimit(p); return !!limit && cartQtyOf(p.id) >= limit; };
+// 凑单建议：只推荐不限购（且未达上限）的商品，绝不推荐已达限购的尝鲜套餐等，避免与限购提示矛盾
+function addonSuggestionText(gap) {
+  const candidates = [];
+  (shop.products || []).forEach((p) => {
+    if (perOrderLimit(p) || isMaxed(p)) return;
+    p.specs.forEach((sp) => { if (!isWhole(sp.label)) candidates.push({ p, label: sp.label, price: sp.price }); });
+  });
+  if (!candidates.length) return '可以从上方“顺手凑单”里加几小包凑单';
+  const enough = candidates.filter((c) => c.price >= gap).sort((a, b) => a.price - b.price)[0];
+  const pick = enough || candidates.sort((a, b) => a.price - b.price)[0];
+  return enough
+    ? `可以加${pick.p.name}（${pick.label} ${money(pick.price)}）凑单`
+    : `可以加几小包${pick.p.name}等零食凑单`;
+}
 // 尝试加购 qty 件：超限购则只加到上限并提示；已达上限返回 false 不加
 function tryAddCart(id, si, qty) {
   const p = shop.products.find((x) => x.id === id);
@@ -559,8 +574,8 @@ window.addCart = (id) => {
 };
 
 function recommendHtml(p) {
-  const same = shop.products.filter((x) => x.id !== p.id && displayCat(x) === displayCat(p));
-  const hot = shop.products.filter((x) => x.id !== p.id && displayCat(x) !== displayCat(p) && /TOP|热销|热榜/.test(x.tag || ''));
+  const same = shop.products.filter((x) => x.id !== p.id && !isMaxed(x) && displayCat(x) === displayCat(p));
+  const hot = shop.products.filter((x) => x.id !== p.id && !isMaxed(x) && displayCat(x) !== displayCat(p) && /TOP|热销|热榜/.test(x.tag || ''));
   const list = [...same, ...hot].slice(0, 4);
   if (!list.length) return '';
   return `<div class="addon-title" style="margin-top:20px">买了这个的人还买了</div><div class="rec-grid">${list.map((x) =>
@@ -578,7 +593,7 @@ function freeDeliveryHtml() {
     const inCart = new Set(cart.map((c) => c.productId + ':' + c.specIndex));
     const candidates = [];
     shop.products.forEach((p) => p.specs.forEach((sp, i) => {
-      if (!inCart.has(p.id + ':' + i) && !(perOrderLimit(p) && cartQtyOf(p.id) >= perOrderLimit(p))) candidates.push({ p, i, price: sp.price, label: sp.label });
+      if (!inCart.has(p.id + ':' + i) && !isMaxed(p)) candidates.push({ p, i, price: sp.price, label: sp.label });
     }));
     candidates.sort((a, b) => a.price - b.price);
     const seen = new Set(), picks = [];
@@ -692,7 +707,7 @@ window.refreshFee = () => {
   const sl = $('#slotLabel'); if (sl) sl.textContent = pickup ? '自提时间' : '配送时段';
   const fee = pickup || sub >= s.freeDeliveryOver ? 0 : s.deliveryFee;
   $('#feeHint').textContent = sub < s.minOrder
-    ? `${pickup ? '自提' : '配送'}¥${s.minOrder}起订，还差${money(s.minOrder - sub)}，可以加个尝鲜套餐凑单。`
+    ? `${pickup ? '自提' : '配送'}¥${s.minOrder}起订，还差${money(s.minOrder - sub)}，${addonSuggestionText(s.minOrder - sub)}。`
     : pickup ? `自提不收配送费（¥${s.minOrder}起订）。`
     : fee ? `还差${money(s.freeDeliveryOver - sub)}免配送费。` : '已满额，免配送费。';
   $('#feeHint').className = 'hint' + (sub < s.minOrder ? ' warn' : '');
