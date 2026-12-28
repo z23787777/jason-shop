@@ -26,6 +26,9 @@ function loadDb() {
     // 兼容旧数据：补齐后来新增的设置项
     db.settings = { ...seed.settings, ...db.settings };
     if (typeof db.settings.wechatQr !== 'string') db.settings.wechatQr = '';
+    if (typeof db.settings.notice === 'string' && !db.settings.notice.includes('非质量问题不退不换')) {
+      db.settings.notice += '小本生意，非质量问题不退不换。';
+    }
     // 兼容旧数据：单图 image 迁移为多图 images（第一张为封面）
     for (const p of db.products || []) {
       p.images = normalizeImages(p.images, p.image);
