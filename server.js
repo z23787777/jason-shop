@@ -73,6 +73,29 @@ function loadDb() {
     for (const p of db.products || []) {
       if (p.name === '尝鲜套餐' && p.maxPerOrder === undefined) p.maxPerOrder = 1;
     }
+    // 开卖前文案一致性迁移（只跑一次，之后店主后台修改不被覆盖）：
+    // 1) 公告旧付款说法“微信确认后再付款”改为现行扫码付款流程
+    // 2) 内部标签“利润款”改为顾客可见的“洗护优选”
+    // 3) 空描述按 seed 补齐（黑金/组合装）；尝鲜套餐描述补每单限购
+    // 4) 混搭分享装内容未定，先下架，店主写清内容后可在后台重新上架
+    if (!db.launchCopyFixV1) {
+      if (typeof db.settings.notice === 'string') {
+        db.settings.notice = db.settings.notice.replace(
+          /下单后店主微信确认，确认后再付款。?/g,
+          '下单后请尽快扫码付款，备注订单号；超时未付款订单自动取消。');
+      }
+      const seedByName = new Map(seed.products.map((sp) => [sp.name, sp]));
+      for (const p of db.products || []) {
+        if (p.tag === '利润款') p.tag = '洗护优选';
+        const sp = seedByName.get(p.name);
+        if (sp && (!p.desc || !String(p.desc).trim()) && sp.desc) p.desc = sp.desc;
+        if (p.name === '尝鲜套餐' && p.desc && !p.desc.includes('限购')) {
+          p.desc = p.desc.replace(/。?$/, '。每单限购1套。');
+        }
+        if (p.name === '混搭分享装') p.onShelf = false;
+      }
+      db.launchCopyFixV1 = true;
+    }
     // 兼容旧数据：单图 image 迁移为多图 images（第一张为封面）
     for (const p of db.products || []) {
       p.images = normalizeImages(p.images, p.image);
@@ -86,6 +109,7 @@ function loadDb() {
       nextOrderNo: 1001,
       costSeededV1: true, // seed 已带已知成本价
       wholePackCountRemovedV1: true, // seed 整箱规格已无具体数量
+      launchCopyFixV1: true, // seed 文案已一致，混搭分享装默认下架
     };
     saveDb();
   }
@@ -285,6 +309,9 @@ const withImages = (p) => ({ ...p, images: normalizeImages(p.images, p.image),
 // 顾客端商品：剔除成本价，成本只在店主后台可见
 const publicProduct = (p) => ({ ...withImages(p),
   specs: (p.specs || []).map(({ costPrice, ...rest }) => rest) });
+// 顾客端订单：剔除每件商品的成本快照，成本只在店主后台可见
+const publicOrderItems = (items) => (items || []).map(({ costPrice, ...rest }) => rest);
+const publicOrder = (o) => ({ ...o, items: publicOrderItems(o.items) });
 
 // ---------- API ----------
 async function handleApi(req, res, url) {
@@ -369,7 +396,7 @@ async function handleApi(req, res, url) {
         o.total === total && o.fulfillment === (isPickup ? 'pickup' : 'delivery') &&
         JSON.stringify(o.items.map((x) => [x.productId, x.spec, x.qty]).sort()) === itemsKey)
     ));
-    if (existing) return sendJson(res, 200, { order: existing, duplicate: true });
+    if (existing) return sendJson(res, 200, { order: publicOrder(existing), duplicate: true });
     const order = {
       id: 'o' + Date.now().toString(36),
       orderNo: db.nextOrderNo++,
@@ -383,7 +410,7 @@ async function handleApi(req, res, url) {
     db.orders.unshift(order);
     saveDb();
     notifyNewOrder(order);
-    return sendJson(res, 201, { order });
+    return sendJson(res, 201, { order: publicOrder(order) });
   }
 
   // 顾客端：订单进度查询（手机号 + 订单号双验证，只返回进度必需信息，不返回姓名/地址）
@@ -398,7 +425,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { order: {
       orderNo: o.orderNo, status: o.status, createdAt: o.createdAt,
       fulfillment: o.fulfillment, note: o.note || '',
-      items: o.items, subtotal: o.subtotal, deliveryFee: o.deliveryFee, total: o.total,
+      items: publicOrderItems(o.items), subtotal: o.subtotal, deliveryFee: o.deliveryFee, total: o.total,
       // 待付款时给顾客看付款截止/倒计时；cancelReason 说明是否超时自动取消
       paymentDeadlineAt: o.status === 'unpaid' ? new Date(unpaidDeadline(o)).toISOString() : (o.paymentDeadlineAt || null),
       unpaidCancelMinutes: normalizeUnpaidMinutes(db.settings.unpaidCancelMinutes),
