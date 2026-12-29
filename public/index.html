@@ -248,6 +248,55 @@
   .faq-wechat p{font-size:12.5px;color:#4b5563;line-height:1.7}
   .faq-wechat img{width:150px;max-width:60%;border-radius:12px;margin:8px auto 2px;display:block;background:#fff}
   @media(max-width:640px){.faq-btn{right:12px;bottom:92px;padding:11px 16px}.faq-panel{right:12px;bottom:146px}}
+
+  /* 移动端精简顶部：一屏多看商品 */
+  @media(max-width:640px){
+    header{padding:7px 10px}
+    header .row{flex-wrap:nowrap;gap:6px}
+    header .row>div:first-child{min-width:0}
+    header h1{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    header .sub{display:none}
+    .owner-link{display:none}
+    .cart-btn{padding:6px 9px;font-size:12.5px;border-radius:8px;white-space:nowrap}
+    #lookupBtn,#reorderBtn{margin-right:0!important}
+    main{padding:10px 10px 104px}
+    .hero{padding:18px 16px;border-radius:16px}
+    .hero h2{font-size:21px}
+    .hero p{font-size:12.5px;line-height:1.55}
+    .hero-cta{margin-top:12px}
+    .hero-cta button{padding:8px 15px;font-size:13px}
+    .trust{grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+    .trust div{padding:8px 2px;font-size:11.5px;border-radius:10px}
+    .trust small{font-size:10.5px}
+    .promo{padding:12px;gap:11px}
+    .section-head{margin:13px 0 8px}
+    .section-head h2{font-size:16.5px}
+    .hot-card{flex-basis:146px}
+    .sticky-tools{top:43px;padding:6px 0 4px;box-shadow:0 6px 10px -8px rgba(0,0,0,.25)}
+    .search{padding:8px 12px;margin-bottom:6px;border-radius:10px}
+    .hot-kw{flex-wrap:nowrap;overflow-x:auto;margin:0 0 6px;padding-bottom:1px;scrollbar-width:none}
+    .hot-kw::-webkit-scrollbar{display:none}
+    .hot-kw>span:first-child{white-space:nowrap}
+    #hotKw{display:flex;gap:6px}
+    .hot-kw button{padding:3px 9px;white-space:nowrap}
+    .quick-cats{gap:6px;padding:1px 1px 6px}
+    .quick-cat{width:auto;display:flex;align-items:center;gap:4px;padding:6px 11px;border-radius:999px;font-size:12.5px;white-space:nowrap}
+    .quick-cat .ico{font-size:14px;display:inline;margin:0}
+    .toolbar{flex-wrap:nowrap;gap:6px;margin-bottom:2px}
+    .seg button{padding:6px 10px;font-size:12px;white-space:nowrap}
+    .toolbar select{padding:6px 7px;font-size:12px;min-width:0}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .card{border-radius:12px}
+    .card .body{padding:9px 10px}
+    .card h3{font-size:14px;line-height:1.35}
+    .card .desc{font-size:11.5px;line-height:1.45;min-height:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .specs{gap:5px;margin:7px 0}
+    .spec{padding:5px 8px;font-size:12px}
+    .price{font-size:17px}
+    /* 滚动后：隐藏热搜，只留精简粘性栏（标题行+搜索+分类+筛选） */
+    body.scrolled .hot-kw{display:none}
+    body.scrolled .search{padding:7px 12px}
+  }
 </style>
 </head>
 <body>
@@ -1282,6 +1331,8 @@ function faqList() {
      `小本生意，非质量问题不退不换；确认采购后订单不可取消，请确认好再下单付款。\n如果收到有破损、变质等质量问题，拍照联系店主，会给您处理。`],
     ['缺货怎么办？',
      `采购时如果商品缺货，店主会微信联系您，可以换同价商品，或者全额退款，不会让您白等。`],
+    ['生产日期和保质期新鲜吗？',
+     `放心，都是下单后现去采购的，日期新鲜。每小包上都印着生产日期和保质期，您收到就能查，临期我不会发。`],
     ['怎么查订单进度？',
      `点页面右上角「查订单」，输入下单手机号 + 订单号，就能看到待付款 / 采购中 / 配送中 / 已完成，不用等店主回复。`],
     ['整箱原装是什么？',
@@ -1320,6 +1371,13 @@ document.addEventListener('click', (e) => {
   if (panel && panel.classList.contains('open') && !panel.contains(e.target) && e.target.id !== 'faqBtn') toggleFaq(false);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleFaq(false); });
+
+// 滚动后精简顶部（移动端 CSS 配合 body.scrolled 隐藏热搜）
+let ticking = false;
+window.addEventListener('scroll', () => {
+  if (ticking) return; ticking = true;
+  requestAnimationFrame(() => { document.body.classList.toggle('scrolled', window.scrollY > 360); ticking = false; });
+}, { passive: true });
 
 loadShop().then(() => { if (isAdminPage) initAdmin(); });
 </script>
