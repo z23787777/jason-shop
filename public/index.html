@@ -32,6 +32,13 @@
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .chip{background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;font-size:12px}
   .notice{background:#fffbeb;border:1px solid #f59e0b;color:#92400e;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
+  .delivery-card{background:#fff;border:1px solid #fed7aa;border-radius:16px;padding:16px 18px;margin-bottom:14px}
+  .delivery-card h3{font-size:16px;color:#9a3412;margin-bottom:10px}
+  .delivery-rows{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}
+  .delivery-row{font-size:13.5px;line-height:1.65;color:#374151}
+  .delivery-row b{color:#065f46}
+  .delivery-row .hl{color:#b91c1c;font-weight:800}
+  @media(max-width:640px){.delivery-card{padding:13px 14px}.delivery-rows{grid-template-columns:1fr;gap:7px}.delivery-row{font-size:13px}}
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
   .step{background:#fff;border-radius:12px;padding:14px;text-align:center;font-size:13px}
   .step b{display:block;margin-bottom:4px}
@@ -324,6 +331,7 @@
     <div>当天送达<small>下单后极速采购</small></div>
     <div>扫码付款<small>备注订单号即可</small></div>
   </div>
+  <div class="delivery-card" id="deliveryCard" aria-label="配送说明"></div>
   <div id="promoSlot"></div>
   <div class="section-head" id="hotSection"><h2>爆款推荐</h2><span>左右滑动看看</span></div>
   <div class="hot-scroll" id="hotScroll"></div>
@@ -475,6 +483,21 @@ window.gallerySwipe = (e) => {
   if (Math.abs(dx) > 40) stepDetailImg(dx < 0 ? 1 : -1);
 };
 
+// 配送说明卡片：金额/范围全部读后台设置，店主改设置后顾客端自动同步，不写死价格
+function renderDeliveryCard() {
+  const el = $('#deliveryCard'); if (!el || !shop) return;
+  const s = shop.settings || {};
+  const area = s.area || '舜泰广场周边';
+  const min = s.minOrder ?? 19.9, free = s.freeDeliveryOver ?? 39, fee = s.deliveryFee ?? 5;
+  const pickup = s.pickupLocation || '舜泰广场周边（下单后店主微信确认具体自提点）';
+  el.innerHTML = `<h3>🚚 配送说明</h3><div class="delivery-rows">
+    <div class="delivery-row"><b>📍 服务范围：</b>${esc(area)}</div>
+    <div class="delivery-row"><b>🕐 配送时间：</b>当天送达，下单后极速采购分装</div>
+    <div class="delivery-row"><b>🧺 起送条件：</b><span class="hl">¥${esc(min)}起送</span>，<span class="hl">满¥${esc(free)}免配送费</span>${Number(fee) > 0 ? `（不满¥${esc(free)}配送费¥${esc(fee)}）` : ''}</div>
+    <div class="delivery-row"><b>🏠 到店自提：</b>¥${esc(min)}起订，不收配送费 · ${esc(pickup)}</div>
+  </div>`;
+}
+
 // ---------- 顾客端 ----------
 async function loadShop() {
   shop = await api('/api/shop');
@@ -494,6 +517,7 @@ async function loadShop() {
   $('#quickCats').innerHTML = cats.map((c) => `<button class="quick-cat ${c === activeCat ? 'active' : ''}" data-cat="${esc(c)}"><span class="ico">${icons[c] || '🛍️'}</span>${esc(c)}</button>`).join('');
   document.querySelectorAll('.cat,.quick-cat').forEach((b) => b.onclick = () => { activeCat = b.dataset.cat; loadShop(); document.getElementById('allSection').scrollIntoView({behavior:'smooth'}); });
   $('#hotKw').innerHTML = ['鸭掌','牛肉饼干','棉柔巾','洗衣液','芝士夹心','海盐苏打','整箱原装'].map((k) => `<button onclick="hotSearch('${k}')">${k}</button>`).join(' ');
+  renderDeliveryCard();
   const wf = $('#wechatFooter'); if (wf) wf.innerHTML = wechatQrHtml();
   renderFaq();
   renderHome(); renderProducts(); refreshReorderBtn();
